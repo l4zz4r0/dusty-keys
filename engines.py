@@ -14,19 +14,20 @@ che serve a ciascuno, così le loro dipendenze non entrano in conflitto con l'ap
 - RoFormer  (Python 3.12, toglie la voce con audio-separator)
 
 Uso:
-    python engines.py menu            menu interattivo (lo apre start.sh)
+    python engines.py menu            menu interattivo (lo apre launcher.py)
     python engines.py status
     python engines.py install bytedance transkun demucs aria roformer
 """
 
 from __future__ import annotations
 
-__version__ = "0.34.0"   # versione di Dusty Keys: aggiornarla insieme a CHANGELOG.md
+__version__ = "0.35.0"   # versione di Dusty Keys: aggiornarla insieme a CHANGELOG.md
 __copyright__ = "© 2026 l4zz4r0"
 
 import argparse
 import importlib.util
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -36,6 +37,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 ENGINES = ROOT / "engines"
 WIN = os.name == "nt"
+INTEL_MAC = sys.platform == "darwin" and platform.machine() == "x86_64"   # niente RoFormer: vedi constraints.txt
 
 ARIA_DIR = ENGINES / "aria"
 ARIA_SRC = ARIA_DIR / "src"
@@ -52,16 +54,12 @@ ROFORMER_PY = "3.12"
 # BS-RoFormer per voce/strumentale, dal catalogo di Ultimate Vocal Remover (SDR voce ~12,9)
 ROFORMER_MODEL = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
 
-# ByteDance, Transkun e Demucs condividono il PyTorch dell'ambiente principale. La 2.16 ha tolto
-# torch.jit.script, che Transkun 2.0 usa: senza limite un'installazione nuova non trascrive.
-TORCH = "torch<2.16"
-
 BYTEDANCE_CKPT = (Path.home() / "piano_transcription_inference_data"
                   / "note_F1=0.9677_pedal_F1=0.9186.pth")
 
 ORDER = ["bytedance", "transkun", "demucs", "aria", "roformer"]
 SEPARATORS = ("demucs", "roformer")   # non trascrivono: preparano l'audio
-# motore: (nome, a cosa serve, spazio occupato). I primi tre condividono PyTorch, circa 5 GB
+# motore: (nome, a cosa serve, spazio occupato). I primi tre condividono PyTorch, fino a 5 GB
 INFO = {
     "bytedance":  ("ByteDance",  "notes + dynamics + pedal (recommended without a GPU)", ""),
     "transkun":   ("Transkun",   "solo piano, clean recordings", ""),
@@ -253,8 +251,9 @@ def _run(cmd: list[str], env: dict | None = None) -> None:
 
 
 def _pip_main(*pkgs: str) -> None:
-    """Installa nell'ambiente principale (quello che esegue questo script)."""
-    _run([sys.executable, "-m", "pip", "install", "--upgrade", *pkgs])
+    """Installa nell'ambiente principale (quello che esegue questo script), entro i limiti di
+    constraints.txt: senza, un motore può aggiornare una libreria e romperne un altro."""
+    _run([sys.executable, "-m", "pip", "install", "--upgrade", "-c", str(ROOT / "constraints.txt"), *pkgs])
 
 
 def _import_test(code: str, label: str) -> None:
@@ -350,14 +349,14 @@ def _cuda_kernel_check(py_exe: Path) -> str | None:
 
 def _need_git(label: str) -> None:
     if not shutil.which("git"):
-        raise EngineError(f"git is needed to download {label} (e.g. sudo apt install git)")
+        raise EngineError(f"git is needed to download {label} (e.g. sudo apt install git, brew install git, winget install Git.Git)")
 
 
 # ---------------------------------------------------------------- installatori
 
 def install_bytedance() -> None:
     _say("Installing ByteDance")
-    _pip_main(TORCH, "piano_transcription_inference>=0.0.6", "audioread>=3.1", "librosa>=0.10")
+    _pip_main("torch", "piano_transcription_inference>=0.0.6", "audioread>=3.1", "librosa>=0.10")
     _import_test("import piano_transcription_inference", "ByteDance")
     _download("https://zenodo.org/record/4034264/files/"
               "CRNN_note_F1%3D0.9677_pedal_F1%3D0.9186.pth?download=1",
@@ -366,7 +365,7 @@ def install_bytedance() -> None:
 
 def install_transkun() -> None:
     _say("Installing Transkun")
-    pkgs = [TORCH, "transkun>=2.0", "setuptools<81"]  # transkun usa pkg_resources
+    pkgs = ["torch", "transkun>=2.0", "setuptools<81"]  # transkun usa pkg_resources
     if sys.version_info >= (3, 13):
         pkgs.append("audioop-lts")
     _pip_main(*pkgs)
@@ -375,10 +374,11 @@ def install_transkun() -> None:
 
 def install_demucs() -> None:
     _say("Installing Demucs")
-    _pip_main(TORCH, "torchaudio", "demucs>=4.0.1", "soundfile")
-    # le versioni recenti di torchaudio salvano i file tramite torchcodec
+    _pip_main("torch", "torchaudio", "demucs>=4.0.1", "soundfile")
+    # le versioni recenti di torchaudio (non quella dei Mac Intel) salvano i file tramite torchcodec
     try:
-        _pip_main("torchcodec")
+        if not INTEL_MAC:
+            _pip_main("torchcodec")
     except EngineError:
         print("   torchcodec can't be installed here: if Demucs fails to save its files, "
               "please open an issue.", flush=True)
@@ -417,6 +417,8 @@ def install_aria() -> None:
 
 
 def install_roformer() -> None:
+    if INTEL_MAC:
+        raise EngineError("RoFormer is not available for Intel Macs: use Demucs instead")
     py = _make_venv(ROFORMER_DIR, ROFORMER_PY)
     cap = gpu_compute_capability()
     extra = "gpu" if cap else "cpu"

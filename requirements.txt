@@ -1,5 +1,6 @@
 # Base dependencies. The transcription engines (Aria-AMT, ByteDance, Transkun) and the vocal
 # separators (RoFormer, Demucs) are installed from the menu shown by start.sh / start.bat.
+-c constraints.txt
 fastapi>=0.110
 uvicorn>=0.29
 python-multipart>=0.0.9   # audio files uploaded from the Transcribe panel

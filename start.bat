@@ -1,36 +1,30 @@
 @echo off
 rem Dusty Keys - Copyright (c) 2026 l4zz4r0. License: GNU AGPL v3 or later (see LICENSE).
-rem Avvia Dusty Keys. "start.bat --now" salta il menu dei motori.
-cd /d %~dp0
-if not exist .venv\Scripts\python.exe (
-  echo Creating the Python environment...
-  py -3.12 -m venv .venv 2>nul || python -m venv .venv || exit /b 1
-  .venv\Scripts\python -m pip install --upgrade pip
+rem Avvia Dusty Keys su Windows. Qui si crea solo l'ambiente (.venv): il resto, opzioni comprese,
+rem e' in launcher.py.
+setlocal
+cd /d "%~dp0"
+if exist .venv\Scripts\python.exe goto run
+
+set PY=
+for %%v in (3.12 3.11 3.13) do if not defined PY py -%%v -c "" >nul 2>&1 && set PY=py -%%v
+if not defined PY python -c "import sys; sys.exit(sys.version_info < (3, 11))" >nul 2>&1 && set PY=python
+if not defined PY (
+  echo Dusty Keys needs Python 3.11 or newer. To install it:
+  echo     winget install Python.Python.3.12
+  echo then close this window and start Dusty Keys again.
+  pause
+  exit /b 1
 )
-for /f %%h in ('certutil -hashfile requirements.txt MD5 ^| findstr /v ":"') do set HASH=%%h
-set OLD=
-if exist .venv\.req_hash set /p OLD=<.venv\.req_hash
-if not "%OLD%"=="%HASH%" (
-  echo Installing the base dependencies...
-  .venv\Scripts\python -m pip install -r requirements.txt || exit /b 1
-  echo %HASH%>.venv\.req_hash
-)
-rem yt-dlp: YouTube cambia spesso, una volta a settimana si aggiorna da solo
-powershell -NoProfile -Command "if ((Test-Path .venv\.ytdlp_check) -and (((Get-Date) - (Get-Item .venv\.ytdlp_check).LastWriteTime).TotalDays -lt 7)) { exit 0 } else { exit 1 }"
+echo Creating the Python environment...
+%PY% -m venv .venv
 if errorlevel 1 (
-  echo Checking for yt-dlp updates ^(once a week^)...
-  .venv\Scripts\python -m pip install -q --timeout 15 --retries 1 -U "yt-dlp[default]" && (echo ok>.venv\.ytdlp_check) || echo yt-dlp update failed ^(no network?^): it will be retried next time you start the app.
+  rmdir /s /q .venv 2>nul
+  pause
+  exit /b 1
 )
-rem Deno: serve a yt-dlp per scaricare da YouTube
-where deno >nul 2>&1 || (
-  echo.
-  echo Warning: Deno is missing. yt-dlp needs it to download from YouTube. To install it:
-  echo     winget install DenoLand.Deno
-  echo then restart Dusty Keys. The app works without Deno, but YouTube downloads may fail.
-  echo.
-)
-set PATH=%~dp0.venv\Scripts;%PATH%
-if not "%1"=="--now" (
-  .venv\Scripts\python engines.py menu || exit /b 0
-)
-.venv\Scripts\python app.py
+.venv\Scripts\python -m pip install --upgrade pip
+
+:run
+.venv\Scripts\python launcher.py %*
+if errorlevel 1 pause

@@ -102,14 +102,11 @@ def _run(cmd: list[str], what: str, cwd: Path | None = None, watch=None) -> None
 
 
 def _signal_group(p: subprocess.Popen, sig) -> None:
-    import signal
     try:
         if os.name == "posix":
             os.killpg(p.pid, sig)          # tutto il gruppo, figli compresi
-        elif sig == signal.SIGTERM:
-            p.terminate()
-        else:
-            p.kill()
+        elif p.poll() is None:             # Windows: taskkill /T chiude anche i figli
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
     except (ProcessLookupError, PermissionError, OSError):
         pass
 

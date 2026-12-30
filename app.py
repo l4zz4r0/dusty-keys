@@ -37,6 +37,7 @@ import batch
 import engines
 import installer
 import transcriber
+from launcher import RESTART_CODE
 from audio_prep import CLEAN_LABELS
 from transcriber import WORK_DIR, TranscriptionError, safe_filename, stop_running
 
@@ -175,9 +176,11 @@ def system_info(request: Request):
 
     def blocked(n):
         if n == "aria" and not gpu:
-            return "Needs an NVIDIA graphics card"
+            return "Not available on Macs" if sys.platform == "darwin" else "Needs an NVIDIA graphics card"
         if n == "aria" and not shutil.which("git"):
             return "Needs git: install it and reload this page"
+        if n == "roformer" and engines.INTEL_MAC:
+            return "Not available for Intel Macs: use Demucs instead"
         return ""
     return JSONResponse({
         "version": engines.app_version(), "local": _is_local(request),
@@ -711,13 +714,10 @@ def clean_workdir() -> None:
 
 
 def _leave(code: int) -> None:
-    """Esce subito, oppure riparte (nello stesso processo e, se c'è, nello stesso terminale)."""
+    """Esce subito. Per ripartire esce con RESTART_CODE: ci pensa launcher.py a rilanciare l'app."""
     sys.stdout.flush()
     sys.stderr.flush()
-    if RESTART:
-        args = [a for a in sys.argv[1:] if a != "--no-browser"] + ["--no-browser"]   # la pagina è già aperta
-        os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve()), *args])
-    os._exit(code)
+    os._exit(RESTART_CODE if RESTART else code)
 
 
 def host_name() -> str:

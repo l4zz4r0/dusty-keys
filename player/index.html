@@ -1216,7 +1216,7 @@
       box.append(make("div", "eng-cap", cap));
       for (const e of sys.engines.filter(x => x.separator === sep)) box.append(engineRow(e, inst));
     }
-    box.append(make("p", "eng-disk", "Disk space: ByteDance, Transkun and Demucs share the same libraries, about 5 GB in all."));
+    box.append(make("p", "eng-disk", "Disk space: ByteDance, Transkun and Demucs share the same libraries: up to 5 GB in all, much less without an NVIDIA card."));
     if (inst.log.length) {
       const d = make("details", "eng-log"); d.open = logOpen; d.append(make("summary", null, "Installation details"));
       const pre = make("pre", null, inst.log.join("\n")); d.append(pre); box.append(d);
@@ -1241,6 +1241,7 @@
     if (now) {
       const p = make("div", "eng-now"), st = make("div", "st"), bar = make("div", "bar" + (inst.percent == null ? " wait" : "")), fill = make("span");
       if (inst.percent != null) fill.style.width = inst.percent + "%";
+      else fill.style.animationDelay = `-${performance.now() % 1600}ms`;   // la riga si ridisegna ogni secondo: la barra riprende da dov'era
       st.append(make("span", null, inst.step + (inst.percent != null ? ` ${inst.percent}%` : "")), make("span", null, fmtTime(inst.elapsed || 0)));
       bar.append(fill); p.append(st, bar, make("div", "d", inst.detail)); row.append(p);
     }

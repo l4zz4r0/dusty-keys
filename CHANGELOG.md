@@ -2,6 +2,16 @@
 
 All notable changes to Dusty Keys, newest first.
 
+## 0.35.0 · 2026-12-30
+
+- **The icon is now available on macOS and Windows too.** `./start.sh --add-to-menu` puts Dusty Keys in Spotlight and Launchpad on a Mac; `.\start.bat --add-to-menu` puts it in the Start menu on Windows. It starts without a terminal and opens in its own window, as on Linux.
+- `--local-only` can be passed to the start script.
+- Windows: cancelling an installation or quitting also stops the programs started by the engines.
+- Intel Macs: the app installs the last library versions available for them. RoFormer is not available there; Demucs is.
+- The README says what to expect on Linux, Windows and Mac.
+- Version limits are now in `constraints.txt` and apply to the engines too: installing one can no longer upgrade a library that another needs.
+- If Python is missing or too old, the start script says so and tells you how to install it.
+
 ## 0.34.0 · 2026-12-30
 
 - **Start it from an icon (Linux).** `./start.sh --add-to-menu` adds Dusty Keys to the applications menu and creates the `dusty-keys` command in `~/.local/bin`. It starts without a terminal, shows a notification and opens in its own window with Chrome, Chromium, Brave, Edge or Vivaldi, or in a tab with other browsers; if it is already running, it just opens the page. `./start.sh --remove-from-menu` undoes it.

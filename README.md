@@ -8,7 +8,7 @@ It was made for the jazz, blues and boogie-woogie piano records of the 1920s and
 
 ![Piano roll and Archive](assets/screenshot.png)
 
-Version **0.34.0** · © 2026 l4zz4r0 · [AGPL v3 or later](LICENSE) · changes in [CHANGELOG.md](CHANGELOG.md)
+Version **0.35.0** · © 2026 l4zz4r0 · [AGPL v3 or later](LICENSE) · changes in [CHANGELOG.md](CHANGELOG.md)
 
 ## What it does
 
@@ -22,7 +22,15 @@ Version **0.34.0** · © 2026 l4zz4r0 · [AGPL v3 or later](LICENSE) · changes 
 
 ## Install and start
 
-You need Python 3.11 or newer (3.12 recommended) and `git`. An NVIDIA graphics card is strongly recommended: Aria-AMT, the best engine for old records, only runs on one.
+You need Python 3.11 or newer (3.12 recommended; 3.11 or 3.12 on Intel Macs) and `git`. An NVIDIA graphics card is strongly recommended: Aria-AMT, the best engine for old records, only runs on one.
+
+| | What to expect |
+|---|---|
+| **Linux with an NVIDIA card** | The recommended setup, with every engine. |
+| **Windows** | Tested without a graphics card, with ByteDance and Demucs. Engines on an NVIDIA card are not tested yet. |
+| **Mac** | ByteDance, Transkun and Demucs; no Aria-AMT. Tested on an Intel Mac, where one minute of music with vocal removal took about three and a half minutes. Macs with Apple chips should work, but are not tested yet. |
+
+If you have more than one computer, install Dusty Keys on the one with the NVIDIA card and [open it from the others](#use-it-from-an-ipad-a-phone-or-another-computer) in the browser.
 
 Get the code with **Code → Download ZIP** and unpack it, or with `git clone`. Then, on Linux and macOS, in a terminal opened in that folder:
 
@@ -32,13 +40,17 @@ bash start.sh
 
 Windows: double-click `start.bat`.
 
-### Start it from an icon (Linux)
+### Start it from an icon
 
-```bash
-bash start.sh --add-to-menu
-```
+| | In a terminal opened in the folder | Where you find it |
+|---|---|---|
+| Linux | `bash start.sh --add-to-menu` | Applications menu, and the `dusty-keys` command in `~/.local/bin` |
+| macOS | `bash start.sh --add-to-menu` | Spotlight and Launchpad; drag it to the Dock |
+| Windows | `.\start.bat --add-to-menu` | Start menu; right-click to pin it |
 
-This adds Dusty Keys to your applications menu, and the `dusty-keys` command to `~/.local/bin`. From then on click the icon: the app starts without a terminal and opens in a window of its own (with Chrome, Chromium, Brave, Edge or Vivaldi as your default browser) or in a browser tab. To close it, use **Settings → Quit Dusty Keys**; closing the browser is not enough, because the queue keeps working. If you move the folder, run the command again. `bash start.sh --remove-from-menu` removes everything it added.
+From then on click the icon: the app starts without a terminal and opens in a window of its own (with Chrome, Chromium, Brave, Edge or Vivaldi as your default browser) or in a browser tab. To close it, use **Settings → Quit Dusty Keys**; closing the browser is not enough, because the queue keeps working. If you move the folder, run the command again. `--remove-from-menu` removes everything it added.
+
+On a Mac, keep the folder out of Downloads, Documents and Desktop, for example in your home folder: macOS protects those and may ask for permission.
 
 ### Install the engines
 
@@ -58,6 +70,8 @@ If you prefer the terminal, `start.sh` shows the same choice as a menu:
 Type the numbers to install (for example `4 5`, a good choice for old records with an NVIDIA card) and press Enter; press Enter again to install them and open the app. Allow plenty of disk space: that pair takes about 16 GB. Selecting an installed engine repairs it. Press Enter on its own to go straight to the app, or use `bash start.sh --now` to skip the menu.
 
 For YouTube downloads, also install [Deno](https://deno.com): yt-dlp uses it. If it is missing, the start script tells you the right command for your system. yt-dlp itself is updated automatically once a week, because YouTube changes often.
+
+To update, quit Dusty Keys, then run `git pull` in its folder, or unpack the new version over the old one. Do not delete or replace the folder: your transcriptions are inside it, in `archivio/`.
 
 ## Transcribe from YouTube
 
@@ -129,7 +143,7 @@ The addresses to open from other devices on the same network are in **Settings**
 
 > **Security:** there is no user name or password. Anyone on your network can use the app and delete songs; only installing engines and quitting are reserved to the computer running it. Never expose it to the internet.
 
-- Only this computer: `.venv/bin/python app.py --local-only`
+- Only this computer: `bash start.sh --local-only`
 - Another port: `DUSTYKEYS_PORT=8080 bash start.sh`
 - If a firewall is active, open the port, for example `sudo ufw allow 7860/tcp`
 
