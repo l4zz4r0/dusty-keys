@@ -745,7 +745,7 @@
     const boxes = [];
     for (const e of options.engines) {
       const l = el("label", e.ready ? null : "off"); const c = el("input"); c.type = "checkbox"; c.value = e.id;
-      c.disabled = !e.ready; l.title = e.ready ? "" : "Not installed: install it from the start menu (./start.sh)";
+      c.disabled = !e.ready; l.title = e.ready ? "" : "Not installed: see Settings → Engines";
       c.checked = e.ready && e.id === options.default_model;   // di serie Aria-AMT, mai l'ultimo usato
       l.append(c, e.label); eng.append(l); boxes.push(c);
     }
@@ -753,7 +753,7 @@
     for (const o of options.separations) {
       const l = el("label", o.ready ? null : "off"); const r = el("input");
       r.type = "radio"; r.name = "sep-" + s.song; r.value = o.value; r.checked = o.value === (options.default_separation || "nessuna");
-      r.disabled = !o.ready; if (!o.ready) l.title = `${o.engine} is not installed: install it from the start menu (./start.sh)`;
+      r.disabled = !o.ready; if (!o.ready) l.title = `${o.engine} is not installed: see Settings → Engines`;
       l.append(r, o.label); sep.append(l);
     }
     // stesse opzioni, stessi nomi e stesso ordine del pannello Trascrivi
@@ -881,7 +881,8 @@
   }
   window.addEventListener("message", e => {
     if (e.origin !== location.origin || !e.data) return;
-    if (e.data.dk === "transpose") {   // il piano roll avvisa quando cambia la trasposizione ricordata
+    if (e.data.dk === "engines") options = null;   // installato un motore: Ritrascrivi rilegge le opzioni
+    else if (e.data.dk === "transpose") {   // il piano roll avvisa quando cambia la trasposizione ricordata
       const s = songs.find(x => x.song === e.data.song);
       const v = s && s.versions.find(x => x.file === e.data.file);
       if (v && v.transpose !== e.data.transpose) { v.transpose = e.data.transpose; refresh("render"); }

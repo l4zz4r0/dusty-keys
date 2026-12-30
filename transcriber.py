@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import contextlib
 import threading
 import re
 import unicodedata
@@ -60,19 +61,29 @@ _RUNNING_LOCK = threading.Lock()
 _STOPPING = threading.Event()
 
 
+@contextlib.contextmanager
+def tracked_process(cmd: list[str], **kw):
+    """Avvia un comando nel suo gruppo di processi e lo tiene nell'elenco di quelli da fermare alla
+    chiusura dell'app (stop_running)."""
+    kw.update({"start_new_session": True} if os.name == "posix" else {
+        "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)})
+    proc = subprocess.Popen(cmd, **kw)
+    with _RUNNING_LOCK:
+        _RUNNING.add(proc)
+    try:
+        yield proc
+    finally:
+        with _RUNNING_LOCK:
+            _RUNNING.discard(proc)
+
+
 def _run(cmd: list[str], what: str, cwd: Path | None = None, watch=None) -> None:
     """Esegue un comando esterno nel suo gruppo di processi.
     watch: funzione chiamata ogni secondo; se ritorna un messaggio, il comando viene fermato
     (con tutti i suoi figli) e il messaggio diventa l'errore."""
     if _STOPPING.is_set():
         raise TranscriptionError("The app is shutting down.")
-    kw = {"start_new_session": True} if os.name == "posix" else {
-        "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                            cwd=cwd, **kw)
-    with _RUNNING_LOCK:
-        _RUNNING.add(proc)
-    try:
+    with tracked_process(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=cwd) as proc:
         while True:
             try:
                 out, err = proc.communicate(timeout=1.0)
@@ -83,9 +94,6 @@ def _run(cmd: list[str], what: str, cwd: Path | None = None, watch=None) -> None
                     _kill_group(proc, grace=2.0)
                     proc.communicate()
                     raise TranscriptionError(problem)
-    finally:
-        with _RUNNING_LOCK:
-            _RUNNING.discard(proc)
     if _STOPPING.is_set():
         raise TranscriptionError("Transcription interrupted: the app is shutting down.")
     if proc.returncode != 0:
@@ -434,7 +442,7 @@ def separate_audio(wav: Path, job: Path, device: str, mode: str) -> Path:
     else:
         stem, keep, what = "vocals", "no_vocals.wav", "vocal removal (Demucs)"
     if not engines.ready("demucs"):
-        raise TranscriptionError("Demucs is not installed: " + engines.install_hint("demucs") + ".\n"
+        raise TranscriptionError("Demucs is not installed: " + engines.INSTALL_HINT + ".\n"
                                  "In the meantime you can transcribe without separation.")
     out = job / "separated"
     cmd = [
@@ -461,7 +469,7 @@ def separate_audio(wav: Path, job: Path, device: str, mode: str) -> Path:
 def _roformer_instrumental(wav: Path, job: Path) -> Path:
     import engines
     if not engines.ready("roformer"):
-        raise TranscriptionError("RoFormer is not installed: " + engines.install_hint("roformer") + ".\n"
+        raise TranscriptionError("RoFormer is not installed: " + engines.INSTALL_HINT + ".\n"
                                  "In the meantime you can use “Remove vocals” with Demucs.")
     out = job / "roformer"
     out.mkdir(parents=True, exist_ok=True)
@@ -537,7 +545,7 @@ def transcribe_bytedance(wav: Path, midi_out: Path, device: str, progress=None) 
         missing = getattr(e, "name", None) or str(e)
         raise TranscriptionError(
             f"ByteDance is not installed or is incomplete ('{missing}' is missing): "
-            + engines.install_hint("bytedance") + ".")
+            + engines.INSTALL_HINT + ".")
     dev = "cuda" if device == "cuda" else "cpu"
     if dev not in _bytedance_cache:
         ckpt = _ensure_bytedance_checkpoint(progress)
@@ -565,7 +573,7 @@ def transcribe_transkun(wav: Path, midi_out: Path, device: str) -> None:
     cmd = _transkun_cmd()
     if not cmd:
         import engines
-        raise TranscriptionError("Transkun is not installed: " + engines.install_hint("transkun")
+        raise TranscriptionError("Transkun is not installed: " + engines.INSTALL_HINT
                                  + ".\nIn the meantime you can use another engine.")
     dev = "cuda" if device == "cuda" else "cpu"
     _run(cmd + [str(wav), str(midi_out), "--device", dev], "transcription (Transkun)")
@@ -577,8 +585,7 @@ _CUDA_BOILERPLATE = ("TORCH_USE_CUDA_DSA", "CUDA_LAUNCH_BLOCKING",
 # cause frequenti, spiegate
 _CUDA_HINTS = [
     ("no kernel image is available",
-     "the GPU is newer than Aria-AMT's version of PyTorch: run the start script again and "
-     "reselect 4 (Aria-AMT) in the menu to update it"),
+     "the GPU is newer than Aria-AMT's version of PyTorch: repair Aria-AMT in Settings → Engines"),
     ("out of memory", "out of GPU memory: close other programs using the GPU or "
                       "transcribe a shorter range"),
     ("device-side assert", "internal model error on the GPU"),
@@ -608,7 +615,7 @@ def _aria_log_error(log: Path) -> str:
 def transcribe_aria(wav: Path, midi_out: Path, device: str) -> None:
     import engines
     if not engines.ready("aria"):
-        raise TranscriptionError("Aria-AMT is not installed: " + engines.install_hint("aria") + ".")
+        raise TranscriptionError("Aria-AMT is not installed: " + engines.INSTALL_HINT + ".")
     if device != "cuda":
         raise TranscriptionError("Aria-AMT only runs on an NVIDIA GPU (CUDA). "
                                  "Choose 'auto' or 'cuda' as the device, or another engine.")

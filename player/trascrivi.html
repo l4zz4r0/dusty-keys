@@ -200,7 +200,7 @@
     for (const o of list) {
       const l = el("label", o.ready === false ? "off" : null); const r = el("input"); r.type = "radio"; r.name = name; r.value = o.value;
       r.checked = o.value === value; r.disabled = o.ready === false;
-      if (o.ready === false) l.title = `${o.engine} is not installed: install it from the start menu (./start.sh)`;
+      if (o.ready === false) l.title = `${o.engine} is not installed: see Manage engines`;
       r.addEventListener("change", () => { onPick(o.value); refreshSummary(); });
       l.append(r, o.label); f.append(l);
     }
@@ -224,12 +224,15 @@
     for (const e of options.engines) {
       const l = el("label", e.ready ? null : "off"); const c = el("input"); c.type = "checkbox"; c.value = e.id;
       c.checked = opt.models.includes(e.id); c.disabled = !e.ready;
-      if (!e.ready) l.title = "Not installed: " + (options.hints[e.id] || "install it from the start menu (./start.sh)");
+      if (!e.ready) l.title = "Not installed: see Manage engines";
       c.addEventListener("change", () => {
         opt.models = options.engines.filter(x => eng.querySelector(`input[value="${x.id}"]`).checked).map(x => x.id);
         refreshSummary();
       });
       l.append(c, e.label); eng.append(l);
+    }
+    if (window.parent !== window) {   // la finestra Engines è nel piano roll
+      const man = el("button", "ghost", "Manage engines…"); man.type = "button"; man.addEventListener("click", () => toPlayer({ dk: "engines" })); eng.append(man);
     }
     inner.append(eng);
     inner.append(radioSet("Audio cleanup", "clean", options.clean, opt.clean, v => opt.clean = v));
@@ -578,6 +581,14 @@
   if (window.parent === window) $("close").hidden = true;
   window.addEventListener("message", e => {
     if (e.origin !== location.origin || !e.data) return;
+    if (e.data.dk === "engines") {   // installato un motore: si rileggono opzioni e motori disponibili
+      options = null; const picked = opt.models, sep = opt.separate;
+      loadOptions().then(() => {
+        const ready = id => options.engines.some(x => x.id === id && x.ready);
+        if (picked && picked.some(ready)) { opt.models = picked.filter(ready); if (sep !== "nessuna") opt.separate = sep; }
+        if (src && src.kind !== "loading") renderOptions(false);
+      }).catch(() => {});
+    }
     if (e.data.dk === "shown") { loadJobs(); if (!src && matchMedia("(pointer: fine)").matches) setTimeout(() => $("url").focus({ preventScroll: true }), 50); }
   });
   loadOptions().catch(() => {});

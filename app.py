@@ -18,6 +18,7 @@ import logging
 import os
 import re
 import shutil
+import signal
 import socket
 import sys
 import threading
@@ -34,6 +35,7 @@ from fastapi.staticfiles import StaticFiles
 import archive
 import batch
 import engines
+import installer
 import transcriber
 from audio_prep import CLEAN_LABELS
 from transcriber import WORK_DIR, TranscriptionError, safe_filename, stop_running
@@ -47,22 +49,30 @@ PLAYER = PLAYER_DIR / "index.html"
 # ---------------------------------------------------------------- motori e opzioni
 MODELS = ["aria", "bytedance", "transkun"]   # in ordine alfabetico; il primo installato è quello proposto
 MODEL_NAMES = {"bytedance": "ByteDance", "transkun": "Transkun", "aria": "Aria-AMT"}
-STATUS = engines.status()   # letto all'avvio: per i motori nuovi si riavvia l'app
+STATUS = engines.status()   # aggiornato da refresh_engines() quando se ne installa uno
 # separazione: (etichetta, valore, motore che serve). Con RoFormer installato, la sua rimozione
 # della voce viene prima ed è indicata come consigliata: nella prova su "My Baby (Squeeze Me
 # Again)" ha tenuto più pianoforte (89% contro 81% delle note confermate da un'altra app) e
 # lasciato circa il 40% di voce in meno di Demucs.
-if STATUS.get("roformer"):
-    SEPARATION_OPTIONS = [("None", "nessuna", None),
-                          ("Remove vocals (RoFormer, recommended)", "voce_roformer", "roformer"),
-                          ("Remove vocals (Demucs)", "voce", "demucs"),
-                          ("Isolate the piano", "piano", "demucs")]
-else:
-    SEPARATION_OPTIONS = [("None", "nessuna", None), ("Remove vocals", "voce", "demucs"),
-                          ("Remove vocals (RoFormer)", "voce_roformer", "roformer"),
-                          ("Isolate the piano", "piano", "demucs")]
-SEP_NEEDS = {v: need for _, v, need in SEPARATION_OPTIONS}
+SEP_NEEDS = {"voce": "demucs", "voce_roformer": "roformer", "piano": "demucs"}
+
+
+def separation_options():
+    if STATUS.get("roformer"):
+        return [("None", "nessuna", None),
+                ("Remove vocals (RoFormer, recommended)", "voce_roformer", "roformer"),
+                ("Remove vocals (Demucs)", "voce", "demucs"),
+                ("Isolate the piano", "piano", "demucs")]
+    return [("None", "nessuna", None), ("Remove vocals", "voce", "demucs"),
+            ("Remove vocals (RoFormer)", "voce_roformer", "roformer"),
+            ("Isolate the piano", "piano", "demucs")]
+
+
 CLEAN_CHOICES = [(label, value) for value, label in CLEAN_LABELS.items()]
+
+
+def refresh_engines():
+    STATUS.update(engines.status())
 
 
 def default_model():
@@ -135,6 +145,81 @@ def web_manifest():
                   {"src": "/dk-assets/icon-512.png", "sizes": "512x512", "type": "image/png"},
                   {"src": "/dk-assets/logo.svg", "sizes": "any", "type": "image/svg+xml"}],
     }, media_type="application/manifest+json", headers=NO_CACHE)
+
+
+# ---------------------------------------------------------------- motori, indirizzi e chiusura (⚙)
+def _is_local(request: Request) -> bool:
+    """True se la richiesta viene dal computer su cui gira l'app. Si controlla anche il nome usato
+    nell'indirizzo (Host): un sito aperto nel browser del PC potrebbe altrimenti farsi passare per
+    la pagina di Dusty Keys facendo puntare un suo dominio a 127.0.0.1."""
+    client = (request.client.host if request.client else "").removeprefix("::ffff:")
+    name = request.url.hostname or ""
+    own = {"127.0.0.1", "::1"}
+    if client not in own or name not in own | {"localhost"}:
+        own |= own_ips()
+    return client in own and name in own | {"localhost", socket.gethostname().lower(), f"{host_name().lower()}.local"}
+
+
+def _local_only(request: Request) -> None:
+    """Installare motori e spegnere l'app si può solo dal computer che la fa girare. L'intestazione
+    X-Dusty-Keys la può mettere solo la pagina dell'app: gli altri siti verrebbero fermati dal browser."""
+    if not _is_local(request) or request.headers.get("x-dusty-keys") != "1":
+        raise HTTPException(403, "This can only be done on the computer running Dusty Keys.")
+
+
+@app.get("/api/system")
+def system_info(request: Request):
+    """Quello che serve al pannello ⚙ e alla finestra Engines."""
+    gpu = engines.gpu_compute_capability() is not None
+    recommended = ("aria", "roformer") if gpu else ("bytedance", "demucs")
+
+    def blocked(n):
+        if n == "aria" and not gpu:
+            return "Needs an NVIDIA graphics card"
+        if n == "aria" and not shutil.which("git"):
+            return "Needs git: install it and reload this page"
+        return ""
+    return JSONResponse({
+        "version": engines.app_version(), "local": _is_local(request),
+        "addresses": [] if LOCAL_ONLY else network_addresses(),
+        "deno": bool(shutil.which("deno") or (Path.home() / ".deno/bin/deno").exists()),
+        "transcribing": batch.is_running(), "ready": any(STATUS[m] for m in MODELS),
+        "engines": [{"id": n, "label": engines.INFO[n][0], "what": engines.INFO[n][1], "size": engines.INFO[n][2],
+                     "separator": n in engines.SEPARATORS, "state": engines.state(n), "blocked": blocked(n),
+                     "recommended": n in recommended} for n in engines.ORDER],
+        "install": installer.snapshot()}, headers=NO_CACHE)
+
+
+@app.get("/api/engines/progress")
+def engines_progress():
+    return JSONResponse(installer.snapshot(), headers=NO_CACHE)
+
+
+@app.post("/api/engines/{name}/install")
+def engines_install(name: str, request: Request):
+    _local_only(request)
+    try:
+        installer.start([name], refresh_engines)
+    except installer.InstallError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@app.post("/api/engines/cancel")
+def engines_cancel(request: Request):
+    _local_only(request)
+    installer.cancel()
+    return {"ok": True}
+
+
+@app.post("/api/quit")
+def quit_app(request: Request, restart: bool = False):
+    """Come Ctrl+C nel terminale; con restart=true l'app riparte subito."""
+    global RESTART
+    _local_only(request)
+    RESTART = restart
+    threading.Timer(0.3, SERVER.handle_exit, (signal.SIGINT, None)).start()   # dopo aver risposto
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- archivio
@@ -228,11 +313,10 @@ def transcription_options():
         "clean": [{"label": l, "value": v} for l, v in CLEAN_CHOICES],
         "separations": [{"label": l, "value": v, "ready": need is None or bool(STATUS.get(need)),
                          "engine": engines.INFO[need][0] if need else None}
-                        for l, v, need in SEPARATION_OPTIONS],
+                        for l, v, need in separation_options()],
         "demucs": bool(STATUS.get("demucs")),
         "default_model": default_model(),
         "default_separation": "voce_roformer" if STATUS.get("roformer") else "nessuna",
-        "hints": {m: engines.install_hint(m) for m in MODELS if not STATUS.get(m)},
     }
 
 
@@ -307,7 +391,7 @@ def _settings_from(body: dict) -> dict:
         raise HTTPException(400, "Choose at least one engine.")
     missing = [m for m in models if not STATUS.get(m)]
     if missing:
-        raise HTTPException(400, f"{MODEL_NAMES[missing[0]]} is not installed: {engines.install_hint(missing[0])}.")
+        raise HTTPException(400, f"{MODEL_NAMES[missing[0]]} is not installed: {engines.INSTALL_HINT}.")
     sep = transcriber.separation_mode(body.get("separate"))
     need = SEP_NEEDS.get(sep)
     if need and not STATUS.get(need):
@@ -574,6 +658,11 @@ app.mount("/player-assets", StaticFiles(directory=PLAYER_DIR), name="player-asse
 # logo, icone e colori comuni
 app.mount("/dk-assets", StaticFiles(directory=ASSETS_DIR), name="dk-assets")
 
+SERVER = None        # il server in funzione, per chiuderlo dalla pagina
+RESTART = False      # riavvio chiesto dalla pagina
+LOCAL_ONLY = False   # --local-only
+
+
 class _Server(uvicorn.Server):
     """Al primo Ctrl+C ferma subito i motori in corso (con i loro processi figli) e fa
     partire un conto alla rovescia: se lo spegnimento si blocca, dopo SHUTDOWN_LIMIT secondi
@@ -596,7 +685,7 @@ class _Server(uvicorn.Server):
             time.sleep(self.SHUTDOWN_LIMIT)
             print("Forced shutdown: something was not responding.", flush=True)
             stop_running(grace=0.5)
-            os._exit(0)
+            _leave(0)
         threading.Thread(target=watchdog, daemon=True).start()
         super().handle_exit(sig, frame)
 
@@ -621,8 +710,22 @@ def clean_workdir() -> None:
     WORK_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def network_addresses() -> list[str]:
-    """Indirizzi con cui raggiungere l'app dagli altri dispositivi della rete."""
+def _leave(code: int) -> None:
+    """Esce subito, oppure riparte (nello stesso processo e, se c'è, nello stesso terminale)."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    if RESTART:
+        args = [a for a in sys.argv[1:] if a != "--no-browser"] + ["--no-browser"]   # la pagina è già aperta
+        os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve()), *args])
+    os._exit(code)
+
+
+def host_name() -> str:
+    return socket.gethostname().split(".")[0]
+
+
+def own_ips() -> set[str]:
+    """Indirizzi di questo computer nella rete."""
     ips = set()
     try:  # IP dell'interfaccia usata per uscire in rete (nessun pacchetto viene inviato)
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
@@ -635,9 +738,13 @@ def network_addresses() -> list[str]:
             ips.add(info[4][0])
     except OSError:
         pass
-    ips = sorted(ip for ip in ips if not ip.startswith("127."))
-    urls = [f"http://{ip}:{PORT}" for ip in ips]
-    host = socket.gethostname().split(".")[0]
+    return {ip for ip in ips if not ip.startswith("127.")}
+
+
+def network_addresses() -> list[str]:
+    """Indirizzi con cui raggiungere l'app dagli altri dispositivi della rete."""
+    urls = [f"http://{ip}:{PORT}" for ip in sorted(own_ips())]
+    host = host_name()
     if host and host != "localhost":
         urls.append(f"http://{host}.local:{PORT}")   # nome del computer (Mac e iPad lo risolvono da soli)
     return urls
@@ -650,7 +757,8 @@ if __name__ == "__main__":
     args = ap.parse_args()
 
     clean_workdir()   # avanzi di una chiusura forzata precedente
-    host = "127.0.0.1" if args.local_only else "0.0.0.0"
+    LOCAL_ONLY = args.local_only
+    host = "127.0.0.1" if LOCAL_ONLY else "0.0.0.0"
     local = f"http://127.0.0.1:{PORT}"
     print(f"\nDusty Keys v{engines.app_version()} · {engines.__copyright__}")
     print("running")
@@ -673,16 +781,19 @@ if __name__ == "__main__":
     # Safari a volte manda una richiesta proprio mentre il server chiude la connessione, e la perde
     # ("Load failed"); le letture le ritenta, eliminazioni e salvataggi no. Apple consiglia almeno 30 s:
     # Safari non riusa una connessione ferma da più di 29 s, quindi la chiusura non lo coglie mai.
-    server = _Server(uvicorn.Config(app, host=host, port=PORT, timeout_graceful_shutdown=2, timeout_keep_alive=60))
+    # access_log: l'elenco delle richieste solo nel terminale; avviata dall'icona riempirebbe il log
+    SERVER = _Server(uvicorn.Config(app, host=host, port=PORT, timeout_graceful_shutdown=2, timeout_keep_alive=60,
+                                    access_log=sys.stdout.isatty()))
+    code = 0
     try:
-        server.run()
+        SERVER.run()
     except KeyboardInterrupt:
         pass
+    except SystemExit as e:   # non è partito, per esempio perché la porta è occupata
+        code = e.code if isinstance(e.code, int) else 1
     finally:
         # una trascrizione ancora in corso (per esempio ByteDance, che gira dentro l'app)
         # non deve impedire l'uscita: si chiudono i motori esterni e si esce subito
         stop_running(grace=1.0)
         clean_workdir()   # audio scaricato o caricato e file intermedi: i MIDI restano nell'archivio
-        sys.stdout.flush()
-        sys.stderr.flush()
-        os._exit(0)
+        _leave(code)

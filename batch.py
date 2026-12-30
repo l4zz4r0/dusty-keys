@@ -209,7 +209,8 @@ def _worker() -> None:
 
 def _run_one(item: dict, settings: dict) -> None:
     t0 = time.time()
-    _set(item, state="corso", phase="waiting for the GPU…")
+    _set(item, state="corso", phase="waiting for the engine installation to finish…"
+         if transcriber.PIPELINE_LOCK.locked() else "")
     try:
         # un solo lavoro sulla GPU alla volta. Archiviazione e pulizia
         # avvengono qui dentro: liberata la GPU, un'altra trascrizione potrebbe creare le sue

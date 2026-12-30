@@ -21,7 +21,7 @@ Uso:
 
 from __future__ import annotations
 
-__version__ = "0.33.2"   # versione di Dusty Keys: aggiornarla insieme a CHANGELOG.md
+__version__ = "0.34.0"   # versione di Dusty Keys: aggiornarla insieme a CHANGELOG.md
 __copyright__ = "© 2026 l4zz4r0"
 
 import argparse
@@ -61,12 +61,13 @@ BYTEDANCE_CKPT = (Path.home() / "piano_transcription_inference_data"
 
 ORDER = ["bytedance", "transkun", "demucs", "aria", "roformer"]
 SEPARATORS = ("demucs", "roformer")   # non trascrivono: preparano l'audio
+# motore: (nome, a cosa serve, spazio occupato). I primi tre condividono PyTorch, circa 5 GB
 INFO = {
-    "bytedance":  ("ByteDance",  "notes + dynamics + pedal (recommended without a GPU)"),
-    "transkun":   ("Transkun",   "solo piano, clean recordings"),
-    "demucs":     ("Demucs",     "removes vocals or isolates the piano"),
-    "aria":       ("Aria-AMT",   "most robust on old records · NVIDIA GPU only · ~7.5 GB"),
-    "roformer":   ("RoFormer",   "removes vocals better than Demucs (recommended) · ~8 GB"),
+    "bytedance":  ("ByteDance",  "notes + dynamics + pedal (recommended without a GPU)", ""),
+    "transkun":   ("Transkun",   "solo piano, clean recordings", ""),
+    "demucs":     ("Demucs",     "removes vocals or isolates the piano", ""),
+    "aria":       ("Aria-AMT",   "most robust on old records · NVIDIA GPU only", "~7.5 GB"),
+    "roformer":   ("RoFormer",   "removes vocals better than Demucs (recommended)", "~8 GB"),
 }
 
 
@@ -133,10 +134,7 @@ def status() -> dict:
     return {n: ready(n) for n in ORDER}
 
 
-def install_hint(name: str) -> str:
-    launcher = "start.bat" if WIN else "./start.sh"
-    return (f"close the app, run {launcher} again and in the engine menu select "
-            f"{ORDER.index(name) + 1} ({INFO[name][0]})")
+INSTALL_HINT = "on the computer running Dusty Keys, open Settings → Engines"
 
 
 # ---------------------------------------------------------------- correzione Aria-AMT
@@ -490,7 +488,8 @@ def _print_table(selected: set[str]) -> None:
     print(f"  {'':3}{'#':<3}{'Engine':<12}{'Status':<18}Notes")
     for i, n in enumerate(ORDER, 1):
         box = "[x]" if n in selected else "[ ]"
-        print(f"  {box} {i:<2}{INFO[n][0]:<12}{LABEL[state(n)]:<18}{INFO[n][1]}")
+        name, what, size = INFO[n]
+        print(f"  {box} {i:<2}{name:<12}{LABEL[state(n)]:<18}{what}" + (f" · {size}" if size else ""))
     print()
 
 

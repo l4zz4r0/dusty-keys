@@ -88,6 +88,48 @@
   dialog p { margin: 0 0 16px; font: 15px/1.45 var(--ui); }
   .dlg-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
   .dlg-acts .primary { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+  .dlg-acts .danger { background: var(--oxblood); color: var(--on-bad); border-color: var(--oxblood); }
+  /* finestra Engines: motori da installare o riparare */
+  #dlgEng { width: min(620px, calc(100% - 24px)); max-width: none; max-height: min(760px, calc(100% - 24px)); padding: 0; }
+  #dlgEng[open] { display: flex; flex-direction: column; }
+  .eng-head { display: flex; align-items: center; padding: 10px 8px 6px 20px; }
+  .eng-head b { flex: 1; font: italic 700 22px var(--display); }
+  .eng-head button { background: transparent; border: 0; }
+  .eng-body { overflow: auto; padding: 0 20px 18px; }
+  .eng-body p { margin: 0 0 10px; font: 14px/1.5 var(--ui); color: var(--soft); }
+  .eng-body:focus { outline: none; }
+  .eng-body p.eng-disk { margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .eng-cap { margin: 16px 0 2px; font: 600 11px var(--ui); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .eng { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+  .eng-cap + .eng { border-top: 0; }
+  .eng .n { font-weight: 600; font-size: 15px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .eng .w { color: var(--muted); font-size: 13px; grid-column: 1; }
+  .eng button { grid-column: 2; grid-row: 1 / span 2; min-width: 104px; }
+  .eng .err { grid-column: 1 / -1; color: var(--bad); font-size: 13px; overflow-wrap: anywhere; }
+  .tag { font: 600 11px var(--ui); border-radius: 999px; padding: 2px 8px; background: var(--raised); color: var(--muted); }
+  .tag.ok { background: #22302f; color: var(--ok); }
+  .tag.rec { background: var(--chosen); color: var(--accent); }
+  .tag.bad { background: #3a201c; color: var(--bad); }
+  button.primary { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+  .eng-now { grid-column: 1 / -1; display: grid; gap: 6px; margin-top: 8px; font-size: 13px; }
+  .eng-now .st { display: flex; gap: 10px; } .eng-now .st span:first-child { flex: 1; }
+  .eng-now .d { color: var(--muted); font: 11.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  .bar.wait span { width: 30%; animation: dkslide 1.6s ease-in-out infinite; }
+  @keyframes dkslide { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+  @media (prefers-reduced-motion: reduce) { .bar.wait span { animation: none; width: 100%; opacity: .4; } }
+  .eng-note { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; font-size: 13.5px; color: var(--soft);
+    display: flex; align-items: center; gap: 12px; } .eng-note span { flex: 1; }
+  .eng-log { margin-top: 14px; font-size: 13px; color: var(--muted); } .eng-log summary { cursor: pointer; }
+  .eng-log pre { font: 11px/1.5 var(--mono); max-height: 180px; overflow: auto; background: var(--bg); border-radius: 8px; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  /* pannello ⚙: indirizzi per gli altri dispositivi e versione */
+  .paddr { padding: 6px 16px 8px; font-size: 13px; color: var(--muted); }
+  .paddr a { display: block; font: 13px var(--mono); color: var(--link); padding: 3px 0; user-select: text; overflow-wrap: anywhere; }
+  .pver { padding: 4px 16px 8px; font-size: 12px; color: var(--muted); }
+  /* l'app è stata chiusa: la pagina lo dice */
+  .bye { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; place-content: center; text-align: center; gap: 8px; padding: 20px; }
+  .bye h2 { font: italic 700 28px var(--display); margin: 0; } .bye p { margin: 0; color: var(--muted); }
   .seekrow { display: flex; align-items: center; gap: 12px; height: 26px; background: var(--panel);
     border-bottom: 1px solid var(--line); padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
   .seek { flex: 1; margin: 0; height: 22px; }
@@ -248,11 +290,39 @@
       <input id="file" type="file" accept=".mid,.midi,audio/midi">
       <button class="pact" id="btnSave" title="Save the MIDI file with speed and transpose applied"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span id="saveLbl">Save MIDI</span></button>
       <button class="pact" id="btnFull"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Full screen</button>
+      <div class="psep"></div>
+      <button class="pact" id="btnEng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>Engines…</button>
+      <button class="pact" id="btnQuit" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.5 6.5a8 8 0 1 0 11 0"/></svg>Quit Dusty Keys</button>
+      <div class="psep"></div>
+      <div class="paddr" id="addrs" hidden>Open it on an iPad, a phone or another computer on your network:</div>
+      <div class="pver" id="appVer"></div>
     </div>
     <div class="drawer" id="drawer" hidden><iframe id="archFrame" title="Archive" allow="autoplay"></iframe></div>
     <div class="drawer tr" id="trDrawer" hidden><iframe id="trFrame" title="Transcribe" allow="autoplay"></iframe></div>
   </div>
 </div>
+
+<dialog id="dlgEdit">
+  <form method="dialog">
+    <p id="dlgEditText"></p>
+    <div class="dlg-acts">
+      <button value="cancel">Cancel</button>
+      <button value="discard">Don't save</button>
+      <button value="save" class="primary" id="dlgEditSave">Save</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dlgEng" aria-label="Engines">
+  <div class="eng-head"><b>Engines</b><button id="engClose" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="eng-body" id="engList" tabindex="-1" autofocus></div>
+</dialog>
+<dialog id="dlgQuit">
+  <form method="dialog">
+    <p id="dlgQuitText"></p>
+    <div class="dlg-acts"><button value="">Cancel</button><button value="quit" class="danger">Quit</button></div>
+  </form>
+</dialog>
+<div class="bye" id="bye" hidden><h2 id="byeTitle"></h2><p id="byeText"></p></div>
 
 <script>
 (() => {
@@ -878,7 +948,7 @@
     const mod = e.ctrlKey || e.metaKey, k = e.key;
     if (mod && (k === "z" || k === "Z")) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
     if (mod && (k === "y" || k === "Y")) { e.preventDefault(); redo(); return; }
-    if ($("dlgEdit").open) return;   // con la domanda aperta i tasti valgono solo per lei
+    if (document.querySelector("dialog[open]")) return;   // con la domanda aperta i tasti valgono solo per lei
     if (k === "e" || k === "E") { if (!mod) { S.edit ? finishEdit() : toggleEdit(true); return; } }
     if (S.edit) {
       if (k === "Delete" || k === "Backspace") { e.preventDefault(); deleteSelected(); return; }
@@ -1027,7 +1097,7 @@
   // ------------------------------------------------------------ pannello ⚙ e Archivio
   const panel = $("setPanel"), drawer = $("drawer"), frameEl = $("archFrame");
   const embedded = window.top !== window;
-  function openPanel() { closeDrawer(); closeTr(); panel.hidden = false; $("btnSet").classList.add("open"); $("btnSet").setAttribute("aria-expanded", "true"); }
+  function openPanel() { closeDrawer(); closeTr(); loadSystem(); panel.hidden = false; $("btnSet").classList.add("open"); $("btnSet").setAttribute("aria-expanded", "true"); }
   function closePanel() { panel.hidden = true; $("btnSet").classList.remove("open"); $("btnSet").setAttribute("aria-expanded", "false"); }
   $("btnSet").onclick = () => panel.hidden ? openPanel() : closePanel();
   $("setClose").onclick = closePanel;
@@ -1089,13 +1159,141 @@
       if (e.data.dk === "ready") { try { trFrame.contentWindow.postMessage({ dk: "shown" }, location.origin); } catch (err) {} }
       else if (e.data.dk === "close") closeTr();
       else if (e.data.dk === "queued") setTimeout(pollWork, 300);
+      else if (e.data.dk === "engines") openEngines();
       else if (e.data.dk === "open" && typeof e.data.url === "string" && archRef(e.data.url)) { openSrc(e.data.url); closeTr(); }
     }
   });
   window.addEventListener("keydown", e => {
-    if (e.key !== "Escape" || S.edit || $("dlgEdit").open) return;
+    if (e.key !== "Escape" || S.edit || document.querySelector("dialog[open]")) return;
     if (!panel.hidden) closePanel(); else if (!drawer.hidden) closeDrawer(); else if (!trDrawer.hidden) closeTr();
   });
+
+  // ------------------------------------------------------------ motori, indirizzi e chiusura
+  // Installare motori e chiudere l'app si può solo dal computer che la fa girare (sys.local): sugli
+  // altri dispositivi la finestra Engines mostra solo quali ci sono.
+  let sys = null, engTimer = null;
+  const LOCAL = { "X-Dusty-Keys": "1" };   // vedi _local_only in app.py
+  const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  async function loadSystem() {
+    try { sys = await (await fetch("/api/system", { cache: "no-store" })).json(); } catch (e) { return null; }
+    $("btnQuit").hidden = !sys.local;
+    $("addrs").hidden = !sys.addresses.length;
+    $("addrs").querySelectorAll("a").forEach(a => a.remove());
+    for (const u of sys.addresses) { const a = make("a", null, u); a.href = u; a.target = "_blank"; $("addrs").append(a); }
+    $("appVer").textContent = "Dusty Keys " + sys.version;
+    return sys;
+  }
+  async function localPost(url) {
+    let r;
+    try { r = await fetch(url, { method: "POST", headers: LOCAL }); } catch (e) { throw new Error("The computer did not respond: try again"); }
+    if (!r.ok) { let m = "Failed"; try { m = (await r.json()).detail || m; } catch (e) {} throw new Error(m); }
+  }
+  async function openEngines() {
+    closePanel();
+    if (!(await loadSystem())) { setStatus("The computer did not respond: try again"); return; }
+    renderEngines();
+    if (!$("dlgEng").open) $("dlgEng").showModal();
+    pollEngines();
+  }
+  const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  let engError = "";
+  async function engineAction(url) {
+    engError = "";
+    try { await localPost(url); } catch (e) { engError = e.message; }
+    await loadSystem(); renderEngines(); pollEngines();
+  }
+  function renderEngines() {
+    const box = $("engList"), inst = sys.install; box.replaceChildren();
+    const note = (text, btn, action) => { const n = make("div", "eng-note"); n.append(make("span", null, text));
+      if (btn) { const b = make("button", "primary", btn); b.onclick = action; n.append(b); } box.append(n); };
+    if (engError) note(engError);
+    if (inst.restart && !inst.running) note(sys.local ? "Restart Dusty Keys to use the engines you just installed." : "Dusty Keys needs a restart to use the new engines.",
+      sys.local ? "Restart" : null, () => leave(true));
+    if (!sys.ready && !inst.running) box.append(make("p", null, "To transcribe you need at least one transcription engine. If you are not sure, install the recommended ones."));
+    if (!sys.local) note("Engines can only be installed on the computer running Dusty Keys.");
+    if (!sys.deno) note("Deno is missing: YouTube downloads may fail. See deno.com for how to install it, then restart Dusty Keys.");
+    for (const [cap, sep] of [["Transcription", false], ["Vocal removal", true]]) {
+      box.append(make("div", "eng-cap", cap));
+      for (const e of sys.engines.filter(x => x.separator === sep)) box.append(engineRow(e, inst));
+    }
+    box.append(make("p", "eng-disk", "Disk space: ByteDance, Transkun and Demucs share the same libraries, about 5 GB in all."));
+    if (inst.log.length) {
+      const d = make("details", "eng-log"); d.open = logOpen; d.append(make("summary", null, "Installation details"));
+      const pre = make("pre", null, inst.log.join("\n")); d.append(pre); box.append(d);
+      d.addEventListener("toggle", () => { logOpen = d.open; pre.scrollTop = pre.scrollHeight; });
+      pre.scrollTop = pre.scrollHeight;
+    }
+  }
+  let logOpen = false;
+  function engineRow(e, inst) {
+    const row = make("div", "eng"), name = make("div", "n", e.label), now = inst.current === e.id, queued = inst.queue.includes(e.id);
+    const state = now ? ["installing", ""] : queued ? ["waiting", ""] : { ok: ["installed", "ok"], incompleto: ["incomplete", "bad"], assente: null }[e.state];
+    if (state) name.append(make("span", "tag " + state[1], state[0]));
+    if (e.recommended && e.state !== "ok" && !now && !queued) name.append(make("span", "tag rec", "recommended"));
+    row.append(name, make("div", "w", [e.what.replace(/ \(recommended[^)]*\)/, ""), e.size].filter(Boolean).join(" · ")));
+    if (sys.local && now) {
+      const b = make("button", null, "Cancel"); b.onclick = () => engineAction("/api/engines/cancel"); row.append(b);
+    } else if (sys.local && !queued) {
+      const ok = e.state === "ok", b = make("button", ok || !e.recommended ? null : "primary", ok ? "Repair" : e.state === "incompleto" ? "Resume" : "Install");
+      b.disabled = !!e.blocked || sys.transcribing; b.title = e.blocked || (sys.transcribing ? "Songs are being transcribed" : "");
+      b.onclick = () => engineAction(`/api/engines/${e.id}/install`); row.append(b);
+    }
+    if (now) {
+      const p = make("div", "eng-now"), st = make("div", "st"), bar = make("div", "bar" + (inst.percent == null ? " wait" : "")), fill = make("span");
+      if (inst.percent != null) fill.style.width = inst.percent + "%";
+      st.append(make("span", null, inst.step + (inst.percent != null ? ` ${inst.percent}%` : "")), make("span", null, fmtTime(inst.elapsed || 0)));
+      bar.append(fill); p.append(st, bar, make("div", "d", inst.detail)); row.append(p);
+    }
+    const err = !now && !queued && inst.results[e.id];
+    if (err) row.append(make("div", "err", err === "cancelled" ? "Cancelled." : "Not installed: " + err));
+    else if (e.blocked && e.state !== "ok") row.append(make("div", "w", e.blocked));
+    return row;
+  }
+  // mentre si installa la finestra si aggiorna da sola; a ogni motore finito si rileggono tutti
+  async function pollEngines() {
+    clearTimeout(engTimer);
+    if (!$("dlgEng").open || !sys.install.running) return;
+    engTimer = setTimeout(async () => {
+      const was = sys.install.current;
+      try { sys.install = await (await fetch("/api/engines/progress", { cache: "no-store" })).json(); } catch (e) { return pollEngines(); }
+      if (sys.install.current !== was) {
+        await loadSystem();
+        for (const f of [frameEl, trFrame]) { try { f.contentWindow.postMessage({ dk: "engines" }, location.origin); } catch (e) {} }
+      }
+      if ($("dlgEng").open) renderEngines();
+      pollEngines();
+    }, 1000);
+  }
+  $("btnEng").onclick = openEngines;
+  $("engClose").onclick = () => $("dlgEng").close();
+  // chiudere (o riavviare) Dusty Keys
+  async function leave(restart) {
+    if (S.dirty) { if ($("dlgEng").open) $("dlgEng").close(); if (!(await canLeave())) return; }
+    let boot = null;
+    try { boot = (await (await fetch("/api/avvio")).json()).id; await localPost("/api/quit" + (restart ? "?restart=true" : "")); }
+    catch (e) { setStatus(e.message); return; }
+    pause(); S.dirty = false; clearTimeout(pollT); clearTimeout(engTimer);
+    document.querySelectorAll("dialog[open]").forEach(d => d.close());
+    closePanel(); closeDrawer(); closeTr(); frameEl.removeAttribute("src"); trFrame.removeAttribute("src");
+    $("byeTitle").textContent = restart ? "Restarting…" : "Dusty Keys is closed";
+    $("byeText").textContent = restart ? "This page will reload by itself." : "You can close this window. To use it again, start Dusty Keys from its icon or from the terminal.";
+    $("bye").hidden = false;
+    if (!restart) return;
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      try { if ((await (await fetch("/api/avvio", { cache: "no-store" })).json()).id !== boot) { location.reload(); return; } } catch (e) {}
+    }
+    $("byeTitle").textContent = "Dusty Keys did not restart"; $("byeText").textContent = "Start it again from its icon or from the terminal.";
+  }
+  $("btnQuit").onclick = async () => {
+    closePanel(); await loadSystem();
+    const d = $("dlgQuit"), busy = sys && (sys.transcribing || sys.install.running);
+    if (!busy) { leave(false); return; }
+    $("dlgQuitText").textContent = sys.install.running ? "An engine is being installed. If you quit now, the installation stops and you will have to resume it."
+      : "Songs are being transcribed. If you quit now, the queue stops and the unfinished songs are lost.";
+    d.addEventListener("close", () => { if (d.returnValue === "quit") leave(false); }, { once: true });
+    d.returnValue = ""; d.showModal();
+  };
 
   // ------------------------------------------------------------ brano
   // testata: titolo e riga sotto; se sono tagliati si leggono per intero passandoci sopra
@@ -1236,19 +1434,11 @@
   if (location.hash === "#trascrivi" || location.hash === "#coda") openTr();
   else if (!start || location.hash === "#archivio") openDrawer();
   if (location.hash) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
+  // primo avvio, senza nessun motore: si apre subito la finestra per installarli
+  loadSystem().then(s => { if (s && s.local && !embedded && (!s.ready || s.install.running)) openEngines(); });
   requestAnimationFrame(frame);
   window.pianoRoll = { state: S, loadMidi, loadSrc, view, keyX, keyW };   // utile per il debug dalla console
 })();
 </script>
-<dialog id="dlgEdit">
-  <form method="dialog">
-    <p id="dlgEditText"></p>
-    <div class="dlg-acts">
-      <button value="cancel">Cancel</button>
-      <button value="discard">Don't save</button>
-      <button value="save" class="primary" id="dlgEditSave">Save</button>
-    </div>
-  </form>
-</dialog>
 </body>
 </html>

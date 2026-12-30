@@ -8,7 +8,7 @@ It was made for the jazz, blues and boogie-woogie piano records of the 1920s and
 
 ![Piano roll and Archive](assets/screenshot.png)
 
-Version **0.33.2** · © 2026 l4zz4r0 · [AGPL v3 or later](LICENSE) · changes in [CHANGELOG.md](CHANGELOG.md)
+Version **0.34.0** · © 2026 l4zz4r0 · [AGPL v3 or later](LICENSE) · changes in [CHANGELOG.md](CHANGELOG.md)
 
 ## What it does
 
@@ -32,7 +32,19 @@ bash start.sh
 
 Windows: double-click `start.bat`.
 
-The first start creates a local environment, then shows the engine menu:
+### Start it from an icon (Linux)
+
+```bash
+bash start.sh --add-to-menu
+```
+
+This adds Dusty Keys to your applications menu, and the `dusty-keys` command to `~/.local/bin`. From then on click the icon: the app starts without a terminal and opens in a window of its own (with Chrome, Chromium, Brave, Edge or Vivaldi as your default browser) or in a browser tab. To close it, use **Settings → Quit Dusty Keys**; closing the browser is not enough, because the queue keeps working. If you move the folder, run the command again. `bash start.sh --remove-from-menu` removes everything it added.
+
+### Install the engines
+
+The first time, the **Engines** window opens by itself and recommends the right ones for your computer. You can open it at any time from **Settings → Engines**. It only works on the computer running Dusty Keys.
+
+If you prefer the terminal, `start.sh` shows the same choice as a menu:
 
 ```
      #  Engine      Status            Notes
@@ -43,7 +55,7 @@ The first start creates a local environment, then shows the engine menu:
   [ ] 5 RoFormer    · not installed   removes vocals better than Demucs (recommended) · ~8 GB
 ```
 
-Type the numbers to install (for example `4 5`, a good choice for old records with an NVIDIA card) and press Enter; press Enter again to install them and open the app. Allow plenty of disk space: that pair takes about 16 GB. Selecting an installed engine repairs it. `bash start.sh --now` skips the menu.
+Type the numbers to install (for example `4 5`, a good choice for old records with an NVIDIA card) and press Enter; press Enter again to install them and open the app. Allow plenty of disk space: that pair takes about 16 GB. Selecting an installed engine repairs it. Press Enter on its own to go straight to the app, or use `bash start.sh --now` to skip the menu.
 
 For YouTube downloads, also install [Deno](https://deno.com): yt-dlp uses it. If it is missing, the start script tells you the right command for your system. yt-dlp itself is updated automatically once a week, because YouTube changes often.
 
@@ -113,9 +125,9 @@ MIDI files are stored in `archivio/`, one folder per song. To keep them elsewher
 
 ## Use it from an iPad, a phone or another computer
 
-When it starts, Dusty Keys prints the addresses to open from other devices on the same network, for example `http://192.168.1.20:7860`. On an iPad, use Share → **Add to Home Screen** to run it full screen; in Chrome, install the page as an app.
+The addresses to open from other devices on the same network are in **Settings**, for example `http://192.168.1.20:7860`. On an iPad, use Share → **Add to Home Screen** to run it full screen; in Chrome, install the page as an app.
 
-> **Security:** there is no user name or password. Anyone on your network can use the app and delete songs. Never expose it to the internet.
+> **Security:** there is no user name or password. Anyone on your network can use the app and delete songs; only installing engines and quitting are reserved to the computer running it. Never expose it to the internet.
 
 - Only this computer: `.venv/bin/python app.py --local-only`
 - Another port: `DUSTYKEYS_PORT=8080 bash start.sh`
