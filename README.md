@@ -2,7 +2,7 @@
 
 # Dusty Keys
 
-**Paste a YouTube link, get the piano part.** Dusty Keys downloads a video or a whole playlist, removes the singer, fixes the pitch of old records and transcribes the piano to MIDI, ready to play in an interactive piano roll.
+**Paste a YouTube link or drop in your own audio files, get the piano part.** Dusty Keys takes a video, a whole playlist or the recordings on your computer, removes the singer, fixes the pitch of old records and transcribes the piano to MIDI, ready to play in an interactive piano roll.
 
 It was made for the jazz, blues and boogie-woogie piano records of the 1920s and '30s, but it works with any piano recording. It runs on your own computer, and you can use it from an iPad, a phone or any other device at home.
 
