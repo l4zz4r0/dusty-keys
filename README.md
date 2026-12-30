@@ -163,3 +163,7 @@ Third-party components keep their own licenses:
 
 - the libraries and piano samples included in the player are listed in [player/LICENSES.md](player/LICENSES.md);
 - engines and models are not part of this repository: they are downloaded from their authors when you install them. **Their weights can have stricter terms than the code.** In particular, the Aria-AMT weights are hosted with the Aria-MIDI dataset, which is licensed for non-commercial use (CC BY-NC-SA 4.0). Check the terms before any commercial use.
+
+---
+
+*For my wife, who has listened to more scratchy old piano records than anyone should.*
