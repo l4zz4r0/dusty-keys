@@ -21,7 +21,7 @@ Uso:
 
 from __future__ import annotations
 
-__version__ = "0.33.1"   # versione di Dusty Keys: aggiornarla insieme a CHANGELOG.md
+__version__ = "0.33.2"   # versione di Dusty Keys: aggiornarla insieme a CHANGELOG.md
 __copyright__ = "© 2026 l4zz4r0"
 
 import argparse
@@ -51,6 +51,10 @@ ROFORMER_MODELS = ROFORMER_DIR / "models"
 ROFORMER_PY = "3.12"
 # BS-RoFormer per voce/strumentale, dal catalogo di Ultimate Vocal Remover (SDR voce ~12,9)
 ROFORMER_MODEL = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+
+# ByteDance, Transkun e Demucs condividono il PyTorch dell'ambiente principale. La 2.16 ha tolto
+# torch.jit.script, che Transkun 2.0 usa: senza limite un'installazione nuova non trascrive.
+TORCH = "torch<2.16"
 
 BYTEDANCE_CKPT = (Path.home() / "piano_transcription_inference_data"
                   / "note_F1=0.9677_pedal_F1=0.9186.pth")
@@ -355,7 +359,7 @@ def _need_git(label: str) -> None:
 
 def install_bytedance() -> None:
     _say("Installing ByteDance")
-    _pip_main("torch", "piano_transcription_inference>=0.0.6", "audioread>=3.1", "librosa>=0.10")
+    _pip_main(TORCH, "piano_transcription_inference>=0.0.6", "audioread>=3.1", "librosa>=0.10")
     _import_test("import piano_transcription_inference", "ByteDance")
     _download("https://zenodo.org/record/4034264/files/"
               "CRNN_note_F1%3D0.9677_pedal_F1%3D0.9186.pth?download=1",
@@ -364,16 +368,16 @@ def install_bytedance() -> None:
 
 def install_transkun() -> None:
     _say("Installing Transkun")
-    pkgs = ["torch", "transkun>=2.0", "setuptools<81"]  # transkun usa pkg_resources
+    pkgs = [TORCH, "transkun>=2.0", "setuptools<81"]  # transkun usa pkg_resources
     if sys.version_info >= (3, 13):
         pkgs.append("audioop-lts")
     _pip_main(*pkgs)
-    _import_test("import pkg_resources, transkun.transcribe", "Transkun")
+    _import_test("import pkg_resources, transkun.transcribe, transkun.ModelTransformer", "Transkun")
 
 
 def install_demucs() -> None:
     _say("Installing Demucs")
-    _pip_main("torch", "torchaudio", "demucs>=4.0.1", "soundfile")
+    _pip_main(TORCH, "torchaudio", "demucs>=4.0.1", "soundfile")
     # le versioni recenti di torchaudio salvano i file tramite torchcodec
     try:
         _pip_main("torchcodec")

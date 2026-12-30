@@ -8,7 +8,7 @@ It was made for the jazz, blues and boogie-woogie piano records of the 1920s and
 
 ![Piano roll and Archive](assets/screenshot.png)
 
-Version **0.33.1** · © 2026 l4zz4r0 · [AGPL v3 or later](LICENSE) · changes in [CHANGELOG.md](CHANGELOG.md)
+Version **0.33.2** · © 2026 l4zz4r0 · [AGPL v3 or later](LICENSE) · changes in [CHANGELOG.md](CHANGELOG.md)
 
 ## What it does
 

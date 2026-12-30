@@ -2,6 +2,11 @@
 
 All notable changes to Dusty Keys, newest first.
 
+## 0.33.2 · 2026-12-30
+
+- Fixed: on a new installation Transkun failed on every song, because PyTorch 2.16 removed a function it needs. The app now installs PyTorch 2.15.
+- When an engine fails, the job list now shows the cause, not just the step that failed.
+
 ## 0.33.1 · 2026-12-30
 
 First public release.

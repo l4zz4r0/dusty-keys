@@ -254,13 +254,20 @@ def _run_one(item: dict, settings: dict) -> None:
              results=results, audio=audio,
              errors=[{"label": r["label"], "error": str(r["error"])[:200]} for r in res["results"] if r.get("error")])
     except Exception as e:   # TranscriptionError o imprevisti: il brano fallisce, la coda continua
-        first = next((l for l in str(e).splitlines() if l.strip()), str(e))
+        first = _short_error(str(e))
         _set(item, state="fallito", phase="", msg=first[:300])
         print(f"[Dusty Keys] Queue: “{item['title']}” failed: {first}", flush=True)
     finally:
         _set(item, seconds=time.time() - t0)
         if item.get("kind") == "file" and Path(item["src"]).parent == UPLOAD_DIR and item["state"] == "fatto":
             Path(item["src"]).unlink(missing_ok=True)   # file caricato: trascritto, non serve più
+
+
+def _short_error(text: str) -> str:
+    """Un errore in una riga: la prima e, se annuncia solo cosa si stava facendo («Error during …:»),
+    anche l'ultima, dove i programmi esterni scrivono la causa."""
+    lines = [l.strip() for l in text.splitlines() if l.strip()] or [text]
+    return f"{lines[0]} {lines[-1]}" if lines[0].endswith(":") and len(lines) > 1 else lines[0]
 
 
 def _keep_audio(item: dict, path) -> str | None:
