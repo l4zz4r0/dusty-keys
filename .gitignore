@@ -1,0 +1,17 @@
+# local environments and installed engines
+.venv/
+engines/
+
+# your transcriptions
+archivio/
+
+# generated files
+__pycache__/
+*.pyc
+transcribe.log
+*.mid
+backup_*/
+
+# personal working notes
+HANDOFF.md
+CHANGELOG-it.md

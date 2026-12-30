@@ -1,0 +1,1254 @@
+<!doctype html>
+<!-- Dusty Keys · Copyright © 2026 l4zz4r0. License: GNU AGPL v3 or later (see LICENSE).
+     Componenti inclusi in lib/ e samples/: vedi LICENSES.md -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Dusty Keys</title>
+<link rel="icon" href="/dk-assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/dk-assets/dk-tokens.css">
+<!-- installabile come app a tutto schermo (Chrome: "Installa", Safari su iPad: "Aggiungi alla schermata Home") -->
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/dk-assets/icon-180.png">
+<meta name="theme-color" content="#15110d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dusty Keys">
+<script>if (window.top !== window) document.documentElement.classList.add("embedded");</script>
+<style>
+  /* Layout: barra comandi in alto, rullo verticale a tutta altezza, tastiera disegnata sul fondo del canvas.
+     Palette Dusty Keys: gommalacca dei 78 giri, ottone, avorio dei tasti, rosso "sangue di bue". */
+  /* colori e caratteri comuni: /dk-assets/dk-tokens.css; qui solo quelli del piano roll */
+  :root {
+    --right: #e6a93f;       /* mano destra (da C4 in su): ottone */
+    --left: var(--ok);       /* mano sinistra: azzurro polvere */
+    --ivory: #ece0c4;       /* tasti bianchi */
+    --ebony: #1b1612;       /* tasti neri */
+    --pedal: rgba(176, 72, 60, 0.65);   /* sangue di bue */
+    --select: #fff6e0;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg);
+    font: 14px/1.35 var(--ui); overflow: hidden; }
+  /* minmax(0, 1fr): la pagina resta larga quanto lo schermo anche con titoli lunghi, che si
+     accorciano con i puntini (senza, su iPhone la pagina si allargava e i pulsanti uscivano) */
+  .app { display: grid; grid-template-rows: auto auto 1fr; grid-template-columns: minmax(0, 1fr); height: 100%; }
+  /* barra comandi: pulsanti da almeno 44 px, comodi anche col dito (iPad) */
+  header { background: var(--panel); border-bottom: 1px solid var(--line);
+    padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left)); }
+  .hrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; min-height: 60px; }
+  .brand { flex: 1 1 160px; min-width: 0; display: flex; align-items: center; gap: 12px; }
+  .brand img { width: 38px; height: 38px; flex: none; }
+  .song { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .song b { font: italic 700 19px var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .song small { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grp { display: flex; align-items: center; gap: 6px; }
+  .lbl .short { display: none; }
+  .lbl { color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+  button, .filebtn { font: 600 15px var(--ui); color: var(--fg); background: var(--raised);
+    border: 1px solid var(--line); border-radius: 10px; min-height: 44px; min-width: 44px; padding: 0 12px;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  button:hover, .filebtn:hover { border-color: var(--muted); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button svg { width: 20px; height: 20px; flex: none; }
+  #btnPlay { width: 56px; height: 56px; border-radius: 28px; background: var(--accent); color: var(--ink);
+    border-color: var(--accent); font-size: 22px; padding: 0; }
+  #btnPlay svg { width: 24px; height: 24px; }
+  /* Trascrivi: con un lavoro in corso mostra a che punto è la coda (8/20) */
+  #btnTr { position: relative; }
+  .qb { display: inline-flex; align-items: center; gap: 6px; font: 600 13px var(--ui); font-variant-numeric: tabular-nums;
+    padding: 2px 8px; border-radius: 999px; background: var(--chosen); color: var(--accent); white-space: nowrap; }
+  .qb .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: dkpulse 1.4s ease-in-out infinite; }
+  .qb.ok { background: #22302f; color: var(--left); }
+  .qb.warn { background: #3a201c; color: var(--bad); }
+  @keyframes dkpulse { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .qb .dot { animation: none; } }
+  .qtip { position: absolute; top: calc(100% + 8px); right: 0; z-index: 8; width: max-content; max-width: min(340px, 90vw);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.5);
+    padding: 8px 12px; font: 13px/1.45 var(--ui); color: var(--fg); text-align: left; white-space: normal; pointer-events: none; }
+  .qtip small { color: var(--muted); display: block; }
+  .qtip div + div { margin-top: 6px; }
+  #btnArch.open, #btnSet.open { border-color: var(--accent); color: var(--accent); background: var(--chosen); }
+  .val { min-width: 58px; text-align: center; font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; }
+  #trVal { cursor: default; }
+  #trVal.on { color: var(--accent); font-weight: 700; }
+  input[type=range], input[type=checkbox] { accent-color: var(--accent); }
+  input[type=checkbox] { width: 20px; height: 20px; }
+  .time { font: 14px var(--mono); color: var(--soft); min-width: 92px; }
+  .volgrp svg { width: 20px; height: 20px; color: var(--muted); }
+  /* barra della modifica note: compare solo in modalità modifica */
+  .editbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-top: 8px; margin-top: 8px;
+    border-top: 1px solid var(--line); }
+  .editbar b { font: italic 700 16px var(--display); margin-right: 6px; }
+  dialog { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 20px; max-width: min(440px, calc(100% - 32px)); box-shadow: 0 12px 32px rgba(0,0,0,.5); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog p { margin: 0 0 16px; font: 15px/1.45 var(--ui); }
+  .dlg-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .dlg-acts .primary { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+  .seekrow { display: flex; align-items: center; gap: 12px; height: 26px; background: var(--panel);
+    border-bottom: 1px solid var(--line); padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+  .seek { flex: 1; margin: 0; height: 22px; }
+  .status { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  /* pannello ⚙ e cassetto dell'Archivio, sopra il rullo */
+  .panel { position: absolute; right: max(12px, env(safe-area-inset-right)); top: 10px; z-index: 5; width: 320px;
+    max-width: calc(100% - 24px); max-height: calc(100% - 20px); overflow: auto; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 18px 48px rgba(0,0,0,.55); padding: 6px 0; }
+  .panel .ph { display: flex; align-items: center; padding: 4px 6px 4px 16px; }
+  .panel .ph b { flex: 1; font: italic 700 19px var(--display); }
+  .panel .ph button { background: transparent; border: 0; }
+  .prow { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; font-weight: 500; font-size: 15px; }
+  .prow input[type=range] { flex: 1; }
+  .pact { display: flex; align-items: center; gap: 12px; width: 100%; justify-content: flex-start; border: 0; border-radius: 0; background: transparent;
+    min-height: 48px; padding: 0 16px; font-weight: 500; text-decoration: none; color: var(--fg); }
+  .pact:hover { background: var(--raised); }
+  .psep { height: 1px; background: var(--line); margin: 6px 0; }
+  .drawer { position: absolute; top: 0; right: 0; bottom: 0; z-index: 4; width: min(430px, 100%);
+    border-left: 1px solid var(--line); box-shadow: -18px 0 40px rgba(0,0,0,.45); background: var(--panel); }
+  .drawer iframe { width: 100%; height: 100%; border: 0; display: block; background: var(--panel); }
+  .drawer.tr { width: min(480px, 100%); }   /* pannello Trascrivi: un po' più largo, per i campi del brano */
+  /* schermi stretti (iPad in verticale): titolo, Archivio e ⚙ in alto, i comandi del brano sotto */
+  .hbreak { display: none; }
+  /* barra su una riga: senza spazio per tutto, prima spariscono le etichette Velocità/Transpose */
+  @media (min-width: 1321px) and (max-width: 1600px) { .lbl { display: none; } }
+  @media (min-width: 1321px) and (max-width: 1560px) { .qb .long { display: none; } }
+  @media (max-width: 1320px) {
+    .brand { order: 0; flex: 1 1 0; min-width: 120px; }
+    #btnTr, #btnArch, #btnSet { order: 1; }
+    .hrow { row-gap: 0; }
+    .hbreak { display: block; order: 2; flex-basis: 100%; height: 0; }
+    .grp { order: 3; margin-top: 10px; }
+    .volgrp { display: none; }
+  }
+  @media (max-width: 560px) {
+    .status { display: none; } .time { min-width: 0; } .tlbl, .qb .long { display: none; } .brand { min-width: 0; }
+    /* telefono in verticale: ⏮ play e tempo su una riga, velocità e tono insieme sulla successiva */
+    .hrow > .grp:nth-child(2) { flex-basis: 100%; }
+    .hrow { column-gap: 12px; }
+    .grp { gap: 4px; }
+    .lbl .long { display: none; } .lbl .short { display: inline; }
+    .grp:not(:nth-child(2)) button { min-width: 40px; min-height: 40px; padding: 0 8px; }
+    .grp .val { min-width: 46px; }
+    .drawer, .drawer.tr { width: 100%; border-left: 0; }
+  }
+  /* telefono in orizzontale (schermo basso): barra su una riga sola, pannelli a tutta altezza */
+  @media (max-height: 520px) and (min-width: 600px) {
+    .hbreak { display: none !important; }
+    .hrow { row-gap: 6px; column-gap: 10px; min-height: 56px; }
+    .brand { order: 0; flex: 1 1 0; min-width: 0; }
+    .grp { order: 1; margin-top: 0; }
+    #btnTr, #btnArch, #btnSet { order: 2; }
+    .lbl, .tlbl, .volgrp, .qb .long { display: none; }
+    .drawer { position: fixed; top: 0; bottom: 0; z-index: 20; }
+    .panel { position: fixed; top: 8px; max-height: calc(100% - 16px); z-index: 21; }
+  }
+  .stage { position: relative; min-height: 0; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  canvas.drag { cursor: grabbing; }
+  canvas:focus { outline: none; }
+  /* bordo color ottone quando il piano roll ha la tastiera: Spazio, frecce e scorciatoie funzionano */
+  .stage::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    box-shadow: inset 0 0 0 2px transparent; transition: box-shadow .15s; }
+  .stage:focus-within::after { box-shadow: inset 0 0 0 2px rgba(212, 162, 76, .55); }
+  canvas.editing { cursor: crosshair; }
+  button.on { background: var(--left); color: var(--ink); border-color: var(--left); }
+  .pact.on { background: #26302f; color: var(--left); }
+  button:disabled { opacity: .4; cursor: default; }
+  .sel { color: var(--left); font-variant-numeric: tabular-nums; }
+  .help { position: absolute; left: max(12px, env(safe-area-inset-left)); top: 10px; max-width: 360px;
+    background: rgba(30,24,19,.94); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+    font-size: 11.5px; line-height: 1.6; color: var(--muted); pointer-events: none; }
+  .help b { color: var(--fg); font-weight: 600; }
+  @media (pointer: coarse) { .help { display: none; } }   /* col dito le scorciatoie non servono e coprirebbero il rullo */
+  .empty { position: absolute; inset: 0 0 18% 0; display: grid; place-content: center; text-align: center;
+    gap: 10px; color: var(--muted); pointer-events: none; }
+  .empty h2 { font: italic 700 26px var(--display); color: var(--fg); margin: 0; }
+  .drop { outline: 2px dashed var(--accent); outline-offset: -8px; }
+  input[type=file] { display: none; }
+  /* in fondo, così prevale su .empty, .help e gli altri che impostano display */
+  [hidden] { display: none !important; }
+</style>
+<!-- librerie incluse nell'app (player/lib): il piano roll funziona anche offline -->
+<script src="/player-assets/lib/Tone.js"></script>
+<script src="/player-assets/lib/Midi.js"></script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="hrow">
+      <div class="brand" title="Dusty Keys · © 2026 l4zz4r0">
+        <img src="/dk-assets/logo.svg" alt="">
+        <div class="song"><b id="songTitle">Dusty Keys</b><small id="songMeta">piano roll</small></div>
+      </div>
+      <div class="grp">
+        <button id="btnStart" title="Back to the start (Home)" aria-label="Back to the start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5v14"/><path d="M19 6l-9 6 9 6z"/></svg></button>
+        <button id="btnPlay" title="Play / Pause (Space)" aria-label="Play"></button>
+        <span class="time" id="time">0:00 / 0:00</span>
+      </div>
+      <div class="grp">
+        <span class="lbl"><span class="long">Speed</span><span class="short">Speed</span></span>
+        <button id="spdDn" title="Slower ([)" aria-label="Slower">−</button>
+        <span class="val" id="spdVal" title="Speed">100%</span>
+        <button id="spdUp" title="Faster (])" aria-label="Faster">+</button>
+      </div>
+      <div class="grp">
+        <span class="lbl"><span class="long">Transpose</span><span class="short">Key</span></span>
+        <button id="trDn" title="Down a semitone (-)" aria-label="Down a semitone">−</button>
+        <span class="val" id="trVal">0</span>
+        <button id="trUp" title="Up a semitone (+)" aria-label="Up a semitone">+</button>
+      </div>
+      <div class="grp volgrp">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>
+        <input id="vol" type="range" min="-30" max="6" value="-4" aria-label="Volume" style="width:104px">
+      </div>
+      <button id="btnTr" title="Transcribe" aria-label="Transcribe" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg><span class="tlbl">Transcribe</span><span class="qb" id="qBadge" hidden></span><span class="qtip" id="qTip" hidden></span></button>
+      <button id="btnArch" title="Archive" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg><span class="tlbl">Archive</span></button>
+      <div class="hbreak"></div>
+      <button id="btnSet" title="Settings" aria-label="Settings" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+    </div>
+    <div class="editbar" id="editbar" hidden>
+      <b>Edit notes</b>
+      <button id="btnUndo" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
+      <button id="btnRedo" title="Redo (Ctrl+Shift+Z)" disabled>↷ Redo</button>
+      <button id="btnDel" title="Delete the selected notes (Del)" disabled>Delete</button>
+      <span class="sel" id="selInfo"></span>
+      <button id="btnEditSave" title="Save the changes to the Archive, replacing the previous MIDI file" style="margin-left:auto" disabled>Save</button>
+      <button id="btnEditDone" title="Leave edit mode (E)">Done</button>
+    </div>
+  </header>
+  <div class="seekrow">
+    <input id="seek" class="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position">
+    <span class="status" id="status">Loading sounds…</span>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="cv" tabindex="0" aria-label="Piano roll: Space to play and pause"></canvas>
+    <div class="help" id="help" hidden>
+      <b>Edit notes</b><br>
+      Click: select · Shift+click: add to the selection · drag on empty space: box selection<br>
+      Drag a note: move it (up/down = time, left/right = pitch)<br>
+      Drag the top edge: change the length · double-click on empty space: new note<br>
+      Del: delete · ←/→: semitone (Shift: octave) · ↑/↓: move in time<br>
+      , and . : velocity −/+ · Ctrl+C / Ctrl+V: copy and paste at the line · Ctrl+A: select all<br>
+      Ctrl+Z / Ctrl+Shift+Z: undo / redo · Esc: deselect · E: leave
+    </div>
+    <div class="empty" id="empty">
+      <h2>No song open</h2>
+      <div>Pick a song from the <b>Archive</b>, paste a YouTube link in <b>Transcribe</b>, or drop a .mid file here.</div>
+    </div>
+    <div class="panel" id="setPanel" hidden>
+      <div class="ph"><b>Settings</b><button id="setClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <label class="prow"><span style="width:60px">Zoom</span><input id="zoom" type="range" min="40" max="600" value="300" aria-label="Zoom"></label>
+      <div class="prow"><span style="flex:1">Keyboard</span><button id="kbFit" title="Only the keys the song uses: bigger keys and notes">Fit to song</button><button id="kbAll" title="All 88 keys">Full</button></div>
+      <label class="prow"><span style="flex:1">Pedal</span><input id="pedal" type="checkbox" checked></label>
+      <div class="psep"></div>
+      <button class="pact" id="btnEdit" title="Edit the notes (E)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Edit notes</button>
+      <label class="pact filebtn" for="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:20px;height:20px"><path d="M3 7h6l2 2h10v10H3z"/></svg>Open MIDI…</label>
+      <input id="file" type="file" accept=".mid,.midi,audio/midi">
+      <button class="pact" id="btnSave" title="Save the MIDI file with speed and transpose applied"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span id="saveLbl">Save MIDI</span></button>
+      <button class="pact" id="btnFull"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Full screen</button>
+    </div>
+    <div class="drawer" id="drawer" hidden><iframe id="archFrame" title="Archive" allow="autoplay"></iframe></div>
+    <div class="drawer tr" id="trDrawer" hidden><iframe id="trFrame" title="Transcribe" allow="autoplay"></iframe></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ------------------------------------------------------------ stato
+  const S = {
+    notes: [],        // {p, s, e, v, se} p=pitch, s/e=sec, v=0..1, se=fine sonora con pedale
+    pedals: [],       // {t, on}
+    rawPedal: [],     // CC64 originali {time, value}
+    dur: 0, t: 0, playing: false,
+    speed: 1, transpose: 0, pps: 300,
+    name: "song", pedalOn: true,
+    cursor: 0,        // indice prossima nota da schedulare
+    schedT: 0,
+    edit: false,      // modalità modifica note
+    sel: new Set(),   // note selezionate (oggetti di S.notes)
+    dirty: false,
+  };
+  const undoStack = [], redoStack = [];
+  let clipboard = [];
+  const $ = id => document.getElementById(id);
+  const cv = $("cv"), ctx = cv.getContext("2d");
+  const LO = 21, HI = 108;
+  const isBlack = p => [1,3,6,8,10].includes(p % 12);
+  const cssCache = {};
+  const css = n => cssCache[n] ??= getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+  // ------------------------------------------------------------ audio
+  // I campioni del pianoforte si scaricano e decodificano una volta sola, all'apertura. Il motore
+  // audio (contesto, volume, pianoforte, suono di riserva) si può invece ricreare quando serve:
+  // il pianoforte nuovo usa i campioni già pronti, quindi suona subito (0.31.28).
+  let synth = null, sampler = null, vol = null, audioStarted = false;
+  let samples = null, samplesState = "loading";   // "loading" | "ready" | "failed"
+  const pianoNotes = ["A0","C1","D#1","F#1","A1","C2","D#2","F#2","A2","C3","D#3","F#3","A3","C4","D#4","F#4",
+                      "A4","C5","D#5","F#5","A5","C6","D#6","F#6","A6","C7","D#7","F#7","A7","C8"];
+  const samplesLoaded = new Promise(resolve => {
+    const urls = {};
+    pianoNotes.forEach(n => urls[n] = n.replace("#", "s") + ".mp3");
+    try {
+      samples = new Tone.ToneAudioBuffers({
+        urls, baseUrl: "/player-assets/samples/salamander/",
+        onload: () => { samplesState = "ready"; makeSampler(); setStatus("Sound: sampled piano"); resolve(); },
+        onerror: () => { samplesState = "failed"; setStatus("Sound: synthesized (samples not available)"); resolve(); },
+      });
+    } catch (e) { samplesState = "failed"; setStatus("Sound: synthesized"); resolve(); }
+  });
+  // il pianoforte nel contesto audio corrente, con i campioni già decodificati
+  function makeSampler() {
+    if (samplesState !== "ready") return;
+    const urls = {};
+    pianoNotes.forEach(n => urls[n] = samples.get(n));
+    sampler = new Tone.Sampler({ urls, release: 1.2 }).connect(vol);
+  }
+  // crea il motore audio nel contesto audio corrente: all'apertura e, dopo lo standby, in un contesto nuovo
+  function initAudio() {
+    vol = new Tone.Volume(+$("vol").value).toDestination();
+    synth = new Tone.PolySynth(Tone.Synth, {   // suono di riserva, solo se i campioni non arrivano
+      maxPolyphony: 64,
+      oscillator: { type: "triangle" },
+      envelope: { attack: 0.004, decay: 1.4, sustain: 0.08, release: 0.9 },
+    }).connect(vol);
+    sampler = null;
+    makeSampler();
+  }
+  initAudio();
+  const inst = () => sampler || synth;
+  // Dopo lo standby iOS può lasciare il contesto audio della pagina inutilizzabile: non si riprende,
+  // o risulta attivo ma muto. Quando la pagina torna visibile, al gesto successivo (Play, tocco sul
+  // piano roll) il motore audio si ricrea in un contesto nuovo. L'audio si avvia sempre dentro un
+  // gesto dell'utente; se i campioni non sono ancora pronti (appena aperta l'app) si aspettano,
+  // così non si sente mai il suono di riserva al posto del pianoforte.
+  let audioStale = false;
+  document.addEventListener("visibilitychange", () => { if (document.hidden && audioStarted) audioStale = true; });
+  async function ensureAudio() {
+    if (audioStale) {
+      audioStale = false;
+      stopAll();
+      const old = Tone.getContext();
+      Tone.setContext(new Tone.Context());
+      initAudio();
+      old.dispose();   // chiude il contesto vecchio con i suoi nodi
+    }
+    if (Tone.getContext().state !== "running") await Tone.start();
+    if (samplesState === "loading") { setStatus("Loading the piano…"); await samplesLoaded; }
+    audioStarted = true;
+  }
+  const midiName = p => Tone.Frequency(p, "midi").toNote();
+  function playNote(p, dur, vel, when) {
+    if (p < LO || p > HI || !audioStarted) return;
+    try { inst().triggerAttackRelease(midiName(p), Math.max(0.05, dur), when ?? Tone.now(), vel); } catch (e) {}
+  }
+  function stopAll() { try { sampler && sampler.releaseAll(); synth && synth.releaseAll(); } catch (e) {} }
+  function setStatus(s) { $("status").textContent = s; }
+
+  // ------------------------------------------------------------ caricamento MIDI
+  function loadMidi(buf, name) {
+    let midi;
+    try { midi = new Midi(buf); } catch (e) { setStatus("Invalid MIDI file"); return; }
+    const notes = [], ped = [];
+    midi.tracks.forEach(tr => {
+      tr.notes.forEach(n => notes.push({ p: n.midi, s: n.time, e: n.time + n.duration, v: n.velocity }));
+      (tr.controlChanges[64] || []).forEach(c => ped.push({ time: c.time, value: c.value }));
+    });
+    notes.sort((a, b) => a.s - b.s || a.p - b.p);
+    ped.sort((a, b) => a.time - b.time);
+    S.notes = notes; S.rawPedal = ped;
+    S.sel.clear(); undoStack.length = 0; redoStack.length = 0; setDirty(false); updateEditUI();
+    S.name = (name || "song").replace(/\.(mid|midi)$/i, "");
+    S.dur = notes.reduce((m, n) => Math.max(m, n.e), 0);
+    fullView();   // brano nuovo: tastiera intera
+    computeSustain();
+    seekTo(0);
+    $("empty").hidden = notes.length > 0;
+    if (!notes.length) $("empty").querySelector("h2").textContent = "The MIDI file contains no notes";
+    setStatus(`${notes.length} notes · ${S.name}`);
+    grabFocus();   // brano pronto: Spazio lo fa partire subito
+  }
+
+  // Estende la durata sonora delle note tenute dal pedale di risonanza
+  function computeSustain() {
+    const iv = []; let down = null;
+    S.rawPedal.forEach(c => {
+      if (c.value >= 0.5 && down === null) down = c.time;
+      else if (c.value < 0.5 && down !== null) { iv.push([down, c.time]); down = null; }
+    });
+    if (down !== null) iv.push([down, S.dur + 2]);
+    S.pedals = iv;
+    const nextSame = {};
+    for (let i = S.notes.length - 1; i >= 0; i--) {
+      const n = S.notes[i];
+      let se = n.e;
+      if (S.pedalOn) {
+        const hit = iv.find(([a, b]) => n.e >= a && n.e < b);
+        if (hit) se = Math.min(hit[1], n.e + 8);
+      }
+      const nx = nextSame[n.p];
+      if (nx !== undefined && nx < se) se = Math.max(n.e, nx);
+      n.se = se;
+      nextSame[n.p] = n.s;
+    }
+  }
+
+  // ------------------------------------------------------------ trasporto
+  function firstIndexAtOrAfter(t) {
+    let lo = 0, hi = S.notes.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (S.notes[m].s < t) lo = m + 1; else hi = m; }
+    return lo;
+  }
+  function seekTo(t) {
+    S.t = Math.max(0, Math.min(t, S.dur));
+    S.cursor = firstIndexAtOrAfter(S.t);
+    S.schedT = S.t;
+  }
+  async function play() {
+    if (!S.notes.length) return;
+    await ensureAudio();
+    if (S.t >= S.dur) seekTo(0);
+    S.cursor = firstIndexAtOrAfter(S.t); S.schedT = S.t;
+    S.playing = true; setPlayIcon(true);
+  }
+  function pause() { S.playing = false; setPlayIcon(false); stopAll(); }
+  // icone disegnate, non caratteri: "⏸" su iPhone diventa un'emoji azzurra dentro il pulsante
+  function setPlayIcon(playing) {
+    const b = $("btnPlay");
+    b.innerHTML = playing
+      ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
+    b.setAttribute("aria-label", playing ? "Pause" : "Play");
+  }
+  setPlayIcon(false);
+
+  const LOOKAHEAD = 0.12; // secondi reali
+  function schedule() {
+    const horizon = S.t + LOOKAHEAD * S.speed;
+    const now = Tone.now();
+    while (S.cursor < S.notes.length && S.notes[S.cursor].s < horizon) {
+      const n = S.notes[S.cursor++];
+      if (n.s < S.schedT - 0.001) continue;
+      const when = now + Math.max(0, (n.s - S.t) / S.speed);
+      playNote(n.p + S.transpose, (n.se - n.s) / S.speed, n.v, when);
+    }
+    S.schedT = horizon;
+  }
+
+  // Scrub: suona le note il cui attacco attraversa la linea della tastiera
+  function scrubTo(nt) {
+    nt = Math.max(0, Math.min(nt, S.dur));
+    const a = Math.min(S.t, nt), b = Math.max(S.t, nt);
+    if (b - a > 0 && b - a < 4) {
+      let i = firstIndexAtOrAfter(a), k = 0;
+      while (i < S.notes.length && S.notes[i].s <= b && k < 14) {
+        const n = S.notes[i++];
+        if (n.s > a || (nt > S.t && n.s === a)) { playNote(n.p + S.transpose, Math.min(0.7, n.se - n.s), n.v * 0.9); k++; }
+      }
+    }
+    seekTo(nt);
+  }
+
+  // ------------------------------------------------------------ geometria tastiera
+  let W = 0, H = 0, KB = 0, keyX = {}, keyW = {};
+  const BLACK_LEN = 0.66;   // lunghezza dei tasti neri rispetto ai bianchi
+  // Tastiera "Adatta al brano" (⚙ → Tastiera): si vedono solo i tasti usati dal brano, quindi
+  // tasti e note più larghi. view = dal tasto bianco "start" per "count" tasti bianchi (52 = tutti
+  // gli 88 tasti). Tutto il resto (note, tocchi, modifica) usa keyX/keyW e quindi segue da solo.
+  const WHITE_TOTAL = 52, FIT_MIN = 21;
+  const view = { start: 0, count: WHITE_TOTAL, fit: false };
+  const whiteIdx = {};
+  { let wi = 0; for (let p = LO; p <= HI; p++) if (!isBlack(p)) whiteIdx[p] = wi++; }
+  function positionKeys() {
+    const ww = W / view.count;
+    for (let p = LO; p <= HI; p++) {
+      if (!isBlack(p)) { keyX[p] = (whiteIdx[p] - view.start) * ww; keyW[p] = ww; }
+    }
+    for (let p = LO; p <= HI; p++) {
+      if (isBlack(p)) { const bw = ww * 0.62; keyX[p] = keyX[p + 1] - bw / 2; keyW[p] = bw; }
+    }
+  }
+  function fullView() { view.start = 0; view.count = WHITE_TOTAL; view.fit = false; positionKeys(); }
+  // dal tasto bianco sotto la nota più grave a quello sopra la più acuta (col transpose), un tasto
+  // in più per lato, almeno FIT_MIN tasti bianchi (3 ottave), senza uscire dagli 88 tasti
+  function fitView() {
+    if (!S.notes.length) { fullView(); return; }
+    let lo = HI, hi = LO;
+    for (const n of S.notes) { const p = n.p + S.transpose; if (p < lo) lo = p; if (p > hi) hi = p; }
+    lo = Math.max(LO, Math.min(HI, lo)); hi = Math.max(LO, Math.min(HI, hi));
+    if (isBlack(lo)) lo--; if (isBlack(hi)) hi++;
+    let a = whiteIdx[lo] - 1, n = whiteIdx[hi] + 1 - a + 1;
+    if (n < FIT_MIN) { a -= Math.floor((FIT_MIN - n) / 2); n = FIT_MIN; }
+    n = Math.min(WHITE_TOTAL, n);
+    view.start = Math.max(0, Math.min(WHITE_TOTAL - n, a)); view.count = n; view.fit = true;
+    positionKeys();
+  }
+  function layout() {
+    const dpr = window.devicePixelRatio || 1;
+    const r = cv.getBoundingClientRect();
+    W = r.width; H = r.height;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    KB = Math.max(70, Math.min(180, H * 0.21));
+    positionKeys();
+  }
+  function keyAt(x, y) {
+    const top = H - KB;
+    if (y <= top + KB * BLACK_LEN)
+      for (let p = LO; p <= HI; p++) if (isBlack(p) && x >= keyX[p] && x < keyX[p] + keyW[p]) return p;
+    for (let p = LO; p <= HI; p++) if (!isBlack(p) && x >= keyX[p] && x < keyX[p] + keyW[p]) return p;
+    return null;
+  }
+
+  // ------------------------------------------------------------ geometria note
+  let editDrag = null;
+  function visibleNotes() {
+    const roll = H - KB, tTop = S.t + roll / S.pps, out = [];
+    for (let i = 0; i < S.notes.length; i++) {
+      const n = S.notes[i];
+      if (n.s > tTop) break;
+      if (n.e < S.t - 0.05) continue;
+      const p = n.p + S.transpose; if (p < LO || p > HI) continue;
+      out.push(n);
+    }
+    return out;
+  }
+  function noteRect(n) {
+    const roll = H - KB, p = n.p + S.transpose;
+    const y0 = roll - (n.s - S.t) * S.pps, y1 = roll - (n.e - S.t) * S.pps;
+    const h = Math.max(3, y0 - y1);
+    return { x: keyX[p] + 1, y: y0 - h, w: keyW[p] - 2, h };
+  }
+  function pitchAt(x) {   // altezza (già trasposta) della corsia sotto il puntatore
+    for (let p = LO; p <= HI; p++) if (isBlack(p) && x >= keyX[p] && x < keyX[p] + keyW[p]) return p;
+    for (let p = LO; p <= HI; p++) if (!isBlack(p) && x >= keyX[p] && x < keyX[p] + keyW[p]) return p;
+    return x < W / 2 ? LO : HI;
+  }
+  function hitNote(x, y) {
+    const vis = visibleNotes();
+    for (const pass of [true, false]) for (let i = vis.length - 1; i >= 0; i--) {
+      const n = vis[i];
+      if (isBlack(n.p + S.transpose) !== pass) continue;
+      const r = noteRect(n);
+      if (x >= r.x - 1 && x <= r.x + r.w + 1 && y >= r.y - 2 && y <= r.y + r.h + 2) return n;
+    }
+    return null;
+  }
+
+  // ------------------------------------------------------------ modifica note
+  const snap = () => S.notes.map(n => ({ p: n.p, s: n.s, e: n.e, v: n.v }));
+  function pushHistory() { undoStack.push(snap()); if (undoStack.length > 200) undoStack.shift(); redoStack.length = 0; }
+  function restore(state) { S.notes = state.map(n => ({ ...n })); S.sel.clear(); commit(); }
+  function undo() { if (!undoStack.length) return; redoStack.push(snap()); restore(undoStack.pop()); setStatus("Undone"); }
+  function redo() { if (!redoStack.length) return; undoStack.push(snap()); restore(redoStack.pop()); setStatus("Redone"); }
+  function setDirty(d) {
+    S.dirty = d; $("saveLbl").textContent = d ? "Save MIDI •" : "Save MIDI";
+    $("btnEditSave").disabled = !(d && archSong);   // si salva nell'Archivio solo un MIDI dell'Archivio
+  }
+  function commit() {   // dopo ogni modifica: riordina, ricalcola durata e pedale
+    S.notes.sort((a, b) => a.s - b.s || a.p - b.p);
+    S.dur = S.notes.reduce((m, n) => Math.max(m, n.e), 0);
+    computeSustain();
+    S.cursor = firstIndexAtOrAfter(S.t); S.schedT = S.t;
+    if (S.playing) stopAll();
+    if (view.fit) fitView();   // tastiera adattata: segue le note spostate fuori dall'estensione
+    setDirty(true); updateEditUI();
+    $("empty").hidden = S.notes.length > 0 || S.edit;
+  }
+  function updateEditUI() {
+    $("btnEdit").classList.toggle("on", S.edit);
+    $("btnUndo").disabled = !undoStack.length; $("btnRedo").disabled = !redoStack.length;
+    $("editbar").hidden = !S.edit; $("btnDel").disabled = !S.sel.size;
+    $("help").hidden = !S.edit;
+    cv.classList.toggle("editing", S.edit);
+    if (S.edit && S.sel.size) {
+      const vs = [...S.sel].map(n => n.v * 127);
+      const avg = Math.round(vs.reduce((a, b) => a + b, 0) / vs.length);
+      $("selInfo").textContent = `${S.sel.size} sel. · vel ${avg}`;
+    } else $("selInfo").textContent = S.edit ? "nothing selected" : "";
+  }
+  function toggleEdit(on = !S.edit) {
+    S.edit = on; if (!on) S.sel.clear();
+    if (on && S.playing) pause();
+    $("empty").hidden = S.notes.length > 0 || S.edit;
+    updateEditUI();
+  }
+  function deleteSelected() {
+    if (!S.sel.size) return;
+    pushHistory(); const k = S.sel.size;
+    S.notes = S.notes.filter(n => !S.sel.has(n)); S.sel.clear(); commit();
+    setStatus(`${k} notes deleted`);
+  }
+  function shiftPitch(d) {
+    if (!S.sel.size) return;
+    const ps = [...S.sel].map(n => n.p + S.transpose);
+    d = Math.max(LO - Math.min(...ps), Math.min(HI - Math.max(...ps), d));
+    if (!d) return;
+    pushHistory(); S.sel.forEach(n => n.p += d); commit();
+    const f = [...S.sel][0]; playNote(f.p + S.transpose, 0.35, f.v);
+  }
+  function shiftTime(dt) {
+    if (!S.sel.size) return;
+    dt = Math.max(dt, -Math.min(...[...S.sel].map(n => n.s)));
+    pushHistory(); S.sel.forEach(n => { n.s += dt; n.e += dt; }); commit();
+  }
+  function changeVelocity(dv) {
+    if (!S.sel.size) return;
+    pushHistory(); S.sel.forEach(n => n.v = Math.max(0.02, Math.min(1, n.v + dv))); commit();
+  }
+  function copySel() {
+    if (!S.sel.size) return;
+    const s0 = Math.min(...[...S.sel].map(n => n.s));
+    clipboard = [...S.sel].map(n => ({ p: n.p, s: n.s - s0, e: n.e - s0, v: n.v }));
+    setStatus(`${clipboard.length} notes copied`);
+  }
+  function paste() {
+    if (!clipboard.length) return;
+    pushHistory(); S.sel.clear();
+    clipboard.forEach(c => { const n = { p: c.p, s: c.s + S.t, e: c.e + S.t, v: c.v }; S.notes.push(n); S.sel.add(n); });
+    commit(); setStatus(`${clipboard.length} notes pasted`);
+  }
+
+  function editDown(e, x, y) {
+    const hit = hitNote(x, y);
+    if (hit) {
+      if (e.shiftKey) { S.sel.has(hit) ? S.sel.delete(hit) : S.sel.add(hit); }
+      else if (!S.sel.has(hit)) { S.sel.clear(); S.sel.add(hit); }
+      updateEditUI();
+      if (!S.sel.has(hit)) return;
+      playNote(hit.p + S.transpose, Math.min(0.6, hit.e - hit.s), hit.v);
+      const r = noteRect(hit);
+      const mode = (y - r.y) < 7 && r.h > 16 ? "resize" : "move";
+      pushHistory();
+      editDrag = { mode, x0: x, y0: y, p0: pitchAt(x), lastDp: 0, moved: false,
+                   orig: [...S.sel].map(n => ({ n, s: n.s, e: n.e, p: n.p })) };
+    } else {
+      if (!e.shiftKey) S.sel.clear();
+      editDrag = { mode: "box", x0: x, y0: y, x1: x, y1: y, base: new Set(S.sel) };
+      updateEditUI();
+    }
+    cv.setPointerCapture(e.pointerId);
+  }
+  function editMove(x, y) {
+    const d = editDrag;
+    if (d.mode === "box") {
+      d.x1 = x; d.y1 = y;
+      const bx0 = Math.min(d.x0, x), bx1 = Math.max(d.x0, x), by0 = Math.min(d.y0, y), by1 = Math.max(d.y0, y);
+      S.sel = new Set(d.base);
+      visibleNotes().forEach(n => { const r = noteRect(n);
+        if (r.x < bx1 && r.x + r.w > bx0 && r.y < by1 && r.y + r.h > by0) S.sel.add(n); });
+      updateEditUI();
+      return;
+    }
+    if (Math.abs(y - d.y0) > 2 || Math.abs(x - d.x0) > 3) d.moved = true;
+    if (!d.moved) return;
+    const dt = -(y - d.y0) / S.pps;   // verso l'alto = più avanti nel tempo
+    if (d.mode === "move") {
+      let dp = pitchAt(x) - d.p0;
+      const ps = d.orig.map(o => o.p + S.transpose);
+      dp = Math.max(LO - Math.min(...ps), Math.min(HI - Math.max(...ps), dp));
+      const dtc = Math.max(dt, -Math.min(...d.orig.map(o => o.s)));
+      d.orig.forEach(o => { o.n.s = o.s + dtc; o.n.e = o.e + dtc; o.n.p = o.p + dp; });
+      if (dp !== d.lastDp) { d.lastDp = dp; const f = d.orig[0].n; playNote(f.p + S.transpose, 0.3, f.v); }
+    } else {
+      d.orig.forEach(o => { o.n.e = Math.max(o.s + 0.03, o.e + dt); });
+    }
+  }
+  function editUp() {
+    const d = editDrag; editDrag = null;
+    if (!d || d.mode === "box") return;
+    if (!d.moved) { undoStack.pop(); updateEditUI(); return; }
+    commit();
+  }
+  cv.addEventListener("dblclick", e => {
+    if (!S.edit) return;
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (y > H - KB || hitNote(x, y)) return;
+    const s = Math.max(0, S.t + (H - KB - y) / S.pps);
+    const n = { p: pitchAt(x) - S.transpose, s, e: s + 0.25, v: 0.7 };
+    pushHistory(); S.notes.push(n); S.sel = new Set([n]); commit();
+    playNote(n.p + S.transpose, 0.25, n.v);
+  });
+
+  // ------------------------------------------------------------ disegno
+  const pressed = new Map(); // tasti premuti col mouse: p -> fino a (perf ms)
+  function draw() {
+    const roll = H - KB, t = S.t, pps = S.pps, tr = S.transpose;
+    const cRight = css("--right"), cLeft = css("--left"), cLine = css("--line"), cMuted = css("--muted");
+    ctx.fillStyle = css("--bg"); ctx.fillRect(0, 0, W, H);
+
+    // corsie: separatori di ottava (C); colonne dei tasti neri scure e dei bianchi un filo più chiare
+    for (let p = LO; p <= HI; p++) {
+      ctx.fillStyle = isBlack(p) ? "rgba(0,0,0,0.42)" : "rgba(236,226,204,0.045)"; ctx.fillRect(keyX[p], 0, keyW[p], roll);
+      if (p % 12 === 0) { ctx.fillStyle = cLine; ctx.fillRect(Math.round(keyX[p]), 0, 1, roll); }
+    }
+    // griglia temporale
+    const step = pps > 260 ? 0.5 : pps > 90 ? 1 : 2;
+    const tTop = t + roll / pps;
+    ctx.font = "10px " + css("--mono"); ctx.textBaseline = "middle";
+    for (let g = Math.ceil(t / step) * step; g <= tTop; g += step) {
+      const y = roll - (g - t) * pps;
+      ctx.fillStyle = (g % 5 === 0) ? "rgba(236,226,204,0.10)" : "rgba(236,226,204,0.04)";
+      ctx.fillRect(0, Math.round(y), W, 1);
+      const gi = Math.round(g);
+      if (Math.abs(g - gi) < 1e-6 && gi % (pps > 260 ? 1 : 5) === 0) {
+        ctx.fillStyle = cMuted; ctx.fillText(fmt(g), 6, y - 7);
+      }
+    }
+    // pedale (banda sul bordo destro)
+    ctx.fillStyle = css("--pedal");
+    S.pedals.forEach(([a, b]) => {
+      const y1 = roll - (b - t) * pps, y0 = roll - (a - t) * pps;
+      if (y0 < 0 || y1 > roll) return;
+      ctx.fillRect(W - 4, Math.max(0, y1), 4, Math.min(roll, y0) - Math.max(0, y1));
+    });
+
+    // note
+    const active = new Map();
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, roll); ctx.clip();
+    const vis = visibleNotes();
+    for (const pass of [false, true]) for (const n of vis) {   // prima i tasti bianchi, poi i neri sopra
+      const p = n.p + tr; if (isBlack(p) !== pass) continue;
+      const { x, y, w, h } = noteRect(n);
+      const col = p >= 60 ? cRight : cLeft;
+      const on = n.s <= t && n.e > t;
+      if (on) active.set(p, col);
+      ctx.globalAlpha = 0.75 + 0.25 * n.v;   // la forza si vede, ma nessuna nota sbiadisce
+      ctx.fillStyle = col;
+      roundRect(x, y, w, h, Math.min(4, w / 3));
+      if (on) { ctx.globalAlpha = 1; ctx.shadowColor = col; ctx.shadowBlur = 14; roundRect(x, y, w, h, Math.min(4, w / 3)); ctx.shadowBlur = 0; }
+      if (S.sel.has(n)) { ctx.globalAlpha = 1; ctx.strokeStyle = css("--select"); ctx.lineWidth = 2; ctx.stroke(); }
+    }
+    ctx.globalAlpha = 1;
+    if (editDrag && editDrag.mode === "box") {
+      const bx = Math.min(editDrag.x0, editDrag.x1), by = Math.min(editDrag.y0, editDrag.y1);
+      ctx.fillStyle = "rgba(143,176,184,0.14)"; ctx.strokeStyle = cLeft; ctx.lineWidth = 1;
+      ctx.fillRect(bx, by, Math.abs(editDrag.x1 - editDrag.x0), Math.abs(editDrag.y1 - editDrag.y0));
+      ctx.strokeRect(bx + .5, by + .5, Math.abs(editDrag.x1 - editDrag.x0), Math.abs(editDrag.y1 - editDrag.y0));
+    }
+    ctx.restore();
+
+    // linea di lettura
+    ctx.fillStyle = css("--accent"); ctx.fillRect(0, roll - 1, W, 2);
+
+    // tastiera
+    const now = performance.now();
+    pressed.forEach((until, p) => { if (until < now) pressed.delete(p); else active.set(p, css("--accent")); });
+    for (let p = LO; p <= HI; p++) if (!isBlack(p)) {
+      ctx.fillStyle = active.get(p) || css("--ivory");
+      ctx.fillRect(keyX[p] + 0.5, roll + 1, keyW[p] - 1, KB - 1);
+      // il Do centrale sempre; con la tastiera adattata al brano tutti i Do, per orientarsi
+      if (p === 60 || (p % 12 === 0 && view.count < WHITE_TOTAL)) {
+        ctx.fillStyle = "#8c7f69"; ctx.font = "9px " + css("--mono"); ctx.textBaseline = "alphabetic";
+        ctx.fillText("C" + (p / 12 - 1), keyX[p] + 2, H - 5);
+      }
+    }
+    for (let p = LO; p <= HI; p++) if (isBlack(p)) {
+      ctx.fillStyle = active.get(p) || css("--ebony");
+      ctx.fillRect(keyX[p], roll + 1, keyW[p], KB * BLACK_LEN);
+    }
+
+    $("time").textContent = `${fmt(S.t / S.speed)} / ${fmt(S.dur / S.speed)}`;
+    if (!seeking) $("seek").value = S.dur ? Math.round(S.t / S.dur * 1000) : 0;
+  }
+  function roundRect(x, y, w, h, r) {
+    if (!(w > 0 && h > 0)) return;
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); ctx.fill();
+  }
+  const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return m + ":" + String(Math.floor(s % 60)).padStart(2, "0"); };
+
+  // ------------------------------------------------------------ loop
+  let last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);   // prima di tutto: un errore nel disegno non deve fermare il ciclo
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (S.playing) {
+      S.t += dt * S.speed;
+      schedule();
+      if (S.t >= S.dur) { S.t = S.dur; pause(); }
+    }
+    // tab nascosto: il player ha larghezza 0 e non c'è nulla da disegnare
+    if (W < 40 || H < 40) return;
+    try { draw(); } catch (e) { console.error("Piano roll:", e); }
+  }
+
+  // ------------------------------------------------------------ interazione rullo
+  let drag = null, seeking = false;
+  cv.addEventListener("pointerdown", async e => {
+    // con l'Archivio aperto, un tocco sul piano roll (o sulla tastiera) chiude solo l'Archivio
+    if (!drawer.hidden) { closeDrawer(); return; }
+    await ensureAudio();
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (y > H - KB) {           // click sulla tastiera
+      const p = keyAt(x, y);
+      if (p !== null) { playNote(p, 0.8, 0.75); pressed.set(p, performance.now() + 250); }
+      return;
+    }
+    if (S.edit) { editDown(e, x, y); return; }
+    cv.setPointerCapture(e.pointerId); cv.classList.add("drag");
+    // un tocco (senza trascinare) fa play/pausa; trascinando ci si sposta nel brano
+    drag = { y: e.clientY, wasPlaying: S.playing, t0: performance.now(), moved: 0 };
+    if (S.playing) pause();
+  });
+  cv.addEventListener("pointermove", e => {
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (editDrag) { editMove(x, y); return; }
+    if (S.edit) {   // cursore che indica cosa succede al clic
+      const n = y < H - KB ? hitNote(x, y) : null;
+      cv.style.cursor = !n ? "" : ((y - noteRect(n).y) < 7 && noteRect(n).h > 16 ? "ns-resize" : "move");
+      return;
+    }
+    if (!drag) return;
+    const dy = e.clientY - drag.y; drag.y = e.clientY;
+    drag.moved += Math.abs(dy);
+    if (drag.moved < TAP_MOVE) return;   // ancora un tocco: il dito trema di qualche pixel
+    scrubTo(S.t + dy / S.pps);   // trascini giù = avanti nel tempo
+  });
+  const TAP_MOVE = 8, TAP_MS = 450;
+  const endDrag = e => {
+    if (editDrag) { editUp(); return; }
+    if (!drag) return; cv.classList.remove("drag");
+    const d = drag; drag = null;
+    const tap = e.type === "pointerup" && d.moved < TAP_MOVE && performance.now() - d.t0 < TAP_MS;
+    if (tap) { if (!d.wasPlaying) play(); return; }   // in pausa resta in pausa (già fermato al tocco)
+    if (d.wasPlaying) play();
+  };
+  cv.addEventListener("pointerup", endDrag); cv.addEventListener("pointercancel", endDrag);
+  cv.addEventListener("wheel", async e => {
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) { setZoom(S.pps * (e.deltaY < 0 ? 1.12 : 1 / 1.12)); return; }
+    await ensureAudio();
+    const was = S.playing; if (was) pause();
+    scrubTo(S.t - e.deltaY / S.pps);  // rotella su = avanti
+    if (was) play();
+  }, { passive: false });
+
+  // ------------------------------------------------------------ comandi
+  $("btnPlay").onclick = () => S.playing ? pause() : play();
+  $("btnStart").onclick = () => { pause(); seekTo(0); };
+  const setSpeed = v => { S.speed = Math.max(0.25, Math.min(2, Math.round(v * 100) / 100)); $("spdVal").textContent = Math.round(S.speed * 100) + "%"; if (S.playing) { stopAll(); S.cursor = firstIndexAtOrAfter(S.t); S.schedT = S.t; } };
+  $("spdDn").onclick = () => setSpeed(S.speed - 0.05);
+  $("spdUp").onclick = () => setSpeed(S.speed + 0.05);
+  // per le versioni dell'Archivio la trasposizione viene ricordata, una per versione (il MIDI resta
+  // quello originale): due trascrizioni dello stesso brano possono essere in tonalità diverse
+  const archRef = url => { const m = (url || "").match(/^\/archivio\/([^/?#]+)\/([^/?#]+)$/); return m ? { song: decodeURIComponent(m[1]), file: decodeURIComponent(m[2]) } : null; };
+  let curSrc = null, archSong = null, archFile = null;
+  let trTimer = null;
+  const saveTr = () => {
+    clearTimeout(trTimer);
+    const song = archSong, file = archFile, value = S.transpose;
+    trTimer = setTimeout(() => {
+      fetch(`/api/archivio/${encodeURIComponent(song)}/transpose?file=${encodeURIComponent(file)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ transpose: value }) })
+        .then(r => { if (r.ok) { setStatus(value ? `Transposition ${(value > 0 ? "+" : "") + value} remembered for this version` : "Transposition removed"); toArchive({ dk: "transpose", song, file, transpose: value }); } })
+        .catch(() => {});
+    }, 500);
+  };
+  const setTr = (v, remember = true) => {
+    S.transpose = Math.max(-24, Math.min(24, v)); $("trVal").textContent = (S.transpose > 0 ? "+" : "") + S.transpose;
+    if (view.fit) fitView();   // tastiera adattata: segue il transpose
+    $("trVal").classList.toggle("on", S.transpose !== 0);
+    if (S.playing) stopAll();
+    if (remember && archSong && archFile) saveTr();
+  };
+  $("trVal").title = "Double-click to go back to 0";
+  $("trVal").ondblclick = () => setTr(0);
+  $("trDn").onclick = () => setTr(S.transpose - 1);
+  $("trUp").onclick = () => setTr(S.transpose + 1);
+  $("kbFit").onclick = () => { fitView(); closePanel(); };
+  $("kbAll").onclick = () => { fullView(); closePanel(); };
+  // lo zoom scelto resta su questo dispositivo (300 la prima volta)
+  const setZoom = v => {
+    S.pps = Math.max(40, Math.min(600, v)); $("zoom").value = S.pps;
+    try { localStorage.setItem("dk-zoom", String(Math.round(S.pps))); } catch (e) {}
+  };
+  try { const z = Number(localStorage.getItem("dk-zoom")); if (z) setZoom(z); } catch (e) {}
+  $("zoom").oninput = e => setZoom(+e.target.value);
+  $("vol").oninput = e => vol.volume.value = +e.target.value;
+  $("pedal").onchange = e => { S.pedalOn = e.target.checked; computeSustain(); };
+  const seekEl = $("seek");
+  seekEl.addEventListener("pointerdown", () => seeking = true);
+  seekEl.addEventListener("pointerup", () => seeking = false);
+  seekEl.oninput = () => { const was = S.playing; if (was) pause(); seekTo(seekEl.value / 1000 * S.dur); if (was) play(); };
+
+  window.addEventListener("keydown", e => {
+    if (e.target.tagName === "INPUT" && e.target.type !== "range" && e.target.type !== "checkbox") return;
+    const mod = e.ctrlKey || e.metaKey, k = e.key;
+    if (mod && (k === "z" || k === "Z")) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if (mod && (k === "y" || k === "Y")) { e.preventDefault(); redo(); return; }
+    if ($("dlgEdit").open) return;   // con la domanda aperta i tasti valgono solo per lei
+    if (k === "e" || k === "E") { if (!mod) { S.edit ? finishEdit() : toggleEdit(true); return; } }
+    if (S.edit) {
+      if (k === "Delete" || k === "Backspace") { e.preventDefault(); deleteSelected(); return; }
+      if (k === "Escape") { S.sel.clear(); updateEditUI(); return; }
+      if (mod && (k === "a" || k === "A")) { e.preventDefault(); S.sel = new Set(S.notes); updateEditUI(); return; }
+      if (mod && (k === "c" || k === "C")) { e.preventDefault(); copySel(); return; }
+      if (mod && (k === "v" || k === "V")) { e.preventDefault(); paste(); return; }
+      if (S.sel.size) {
+        if (k === "ArrowLeft") { e.preventDefault(); shiftPitch(e.shiftKey ? -12 : -1); return; }
+        if (k === "ArrowRight") { e.preventDefault(); shiftPitch(e.shiftKey ? 12 : 1); return; }
+        if (k === "ArrowUp") { e.preventDefault(); shiftTime(e.shiftKey ? 0.1 : 0.02); return; }
+        if (k === "ArrowDown") { e.preventDefault(); shiftTime(e.shiftKey ? -0.1 : -0.02); return; }
+        if (k === ",") { changeVelocity(e.shiftKey ? -0.15 : -0.05); return; }
+        if (k === ".") { changeVelocity(e.shiftKey ? 0.15 : 0.05); return; }
+      }
+    }
+    if (e.code === "Space") { e.preventDefault(); S.playing ? pause() : play(); }
+    else if (k === "Home") { pause(); seekTo(0); }
+    else if (k === "ArrowUp") { e.preventDefault(); scrubTo(S.t + 2); }
+    else if (k === "ArrowDown") { e.preventDefault(); scrubTo(S.t - 2); }
+    else if (k === "]") setSpeed(S.speed + 0.05);
+    else if (k === "[") setSpeed(S.speed - 0.05);
+    else if (k === "+" || k === "=") setTr(S.transpose + 1);
+    else if (k === "-") setTr(S.transpose - 1);
+  });
+  $("btnEdit").onclick = () => { closePanel(); toggleEdit(); };
+  $("btnEditDone").onclick = finishEdit;
+  $("btnEditSave").onclick = saveToArchive;
+  // Modifiche non salvate: salvarle nell'Archivio (se il MIDI viene da lì), scartarle o restare
+  function askEdit() {
+    const d = $("dlgEdit");
+    $("dlgEditText").textContent = "This MIDI file has unsaved changes. " + (archSong
+      ? "Saving them replaces the MIDI file in the Archive."
+      : "To keep them, cancel and use “Save MIDI” in the settings.");
+    $("dlgEditSave").hidden = !archSong;
+    return new Promise(res => { d.addEventListener("close", () => res(d.returnValue || "cancel"), { once: true }); d.returnValue = ""; d.showModal(); });
+  }
+  async function finishEdit() {
+    if (S.dirty && archSong) {
+      const choice = await askEdit();
+      if (choice === "cancel") return;
+      if (choice === "save" && !(await saveToArchive())) return;
+      if (choice === "discard") { setDirty(false); toggleEdit(false); loadSrc(curSrc); setStatus("Changes discarded"); return; }
+    }
+    toggleEdit(false);
+  }
+
+  // ------------------------------------------------------------ tastiera e focus
+  // Il piano roll prende la tastiera appena il mouse ci passa sopra, senza clic. Non lo fa
+  // mentre si scrive in un campo di testo della pagina (per esempio il link YouTube).
+  function typingElsewhere() {
+    const isText = el => el && (el.tagName === "TEXTAREA" || el.isContentEditable ||
+      (el.tagName === "INPUT" && !/^(button|checkbox|radio|range|submit|reset|file|color)$/i.test(el.type)));
+    try {
+      if (window.parent !== window && isText(window.parent.document.activeElement)) return true;
+    } catch (e) { /* pagina contenitore di un altro sito: nessun controllo possibile */ }
+    // campo di testo nei pannelli Archivio e Trascrivi (link YouTube, ricerca, dati del brano)
+    try {
+      const f = document.activeElement;
+      if (f && f.tagName === "IFRAME" && isText(f.contentDocument && f.contentDocument.activeElement)) return true;
+    } catch (e) {}
+    return false;
+  }
+  function grabFocus() {
+    if (W < 40 || H < 40 || typingElsewhere()) return;   // nascosto (altro tab) o si sta scrivendo
+    if (document.activeElement !== cv || !document.hasFocus()) {
+      try { window.focus(); } catch (e) {}
+      cv.focus({ preventScroll: true });
+    }
+  }
+  document.addEventListener("pointerover", grabFocus, { passive: true });
+  document.addEventListener("pointermove", () => { if (!document.hasFocus()) grabFocus(); }, { passive: true });
+  // dopo un clic su un pulsante o un cursore del piano roll la tastiera torna al rullo:
+  // altrimenti Spazio "ripremerebbe" quel pulsante invece di far partire il brano
+  document.querySelectorAll("header button, .panel button").forEach(b =>
+    b.addEventListener("click", () => cv.focus({ preventScroll: true })));
+  document.querySelectorAll("input[type=range], input[type=checkbox]").forEach(el =>
+    el.addEventListener("change", () => cv.focus({ preventScroll: true })));
+  $("btnUndo").onclick = undo;
+  $("btnRedo").onclick = redo;
+  $("btnDel").onclick = deleteSelected;
+  window.addEventListener("beforeunload", e => { if (S.dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+  // ------------------------------------------------------------ salvataggio
+  // costruisce il MIDI dalle note: k = fattore di tempo, shift = trasposizione in semitoni
+  function buildMidi(k, shift) {
+    const out = new Midi();
+    out.header.setTempo(120);
+    out.header.name = S.name;
+    const tr = out.addTrack();
+    tr.name = "Piano"; tr.instrument.number = 0; tr.channel = 0;
+    let dropped = 0;
+    S.notes.forEach(n => {
+      const p = n.p + shift;
+      if (p < 0 || p > 127) { dropped++; return; }
+      tr.addNote({ midi: p, time: n.s * k, duration: Math.max(0.01, (n.e - n.s) * k), velocity: Math.max(0.01, Math.min(1, n.v)) });
+    });
+    S.rawPedal.forEach(c => tr.addCC({ number: 64, value: c.value, time: c.time * k }));
+    return { bytes: out.toArray(), dropped };
+  }
+  // Salva MIDI: una copia sul dispositivo, con velocità e trasposizione applicate
+  $("btnSave").onclick = () => {
+    if (!S.notes.length) return;
+    const { bytes, dropped } = buildMidi(1 / S.speed, S.transpose);
+    const blob = new Blob([bytes], { type: "audio/midi" });
+    const parts = [S.name];
+    if (S.speed !== 1) parts.push(Math.round(S.speed * 100) + "pct");
+    if (S.transpose) parts.push((S.transpose > 0 ? "+" : "") + S.transpose + "st");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = parts.join("_") + ".mid";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    if (!archSong) setDirty(false);   // per un MIDI dell'Archivio conta il salvataggio nell'Archivio
+    setStatus("Saved " + a.download + (dropped ? ` (${dropped} out-of-range notes left out)` : ""));
+  };
+  // Salva (modifica): il MIDI corretto sostituisce quello della versione nell'Archivio, a velocità
+  // e tonalità originali (la trasposizione resta un'impostazione a parte, ricordata per la versione)
+  async function saveToArchive() {
+    if (!archSong || !S.dirty) return true;
+    setStatus("Saving to the Archive…");
+    try {
+      const r = await fetch(`/api/archivio/${encodeURIComponent(archSong)}/${encodeURIComponent(archFile)}`,
+        { method: "PUT", headers: { "Content-Type": "audio/midi" }, body: buildMidi(1, 0).bytes })
+        .catch(() => { throw new Error("the computer did not respond, try again"); });   // il browser direbbe solo "Load failed"
+      if (!r.ok) { let m = "error " + r.status; try { m = (await r.json()).detail || m; } catch (e) {} throw new Error(m); }
+      setDirty(false);
+      setStatus("Changes saved to the Archive");
+      return true;
+    } catch (e) { setStatus("Could not save: " + e.message); return false; }
+  }
+
+  // ------------------------------------------------------------ file
+  async function openLocal(f) {
+    if (!(await canLeave())) return;
+    closePanel(); curSrc = null; archSong = null; setTr(0, false);
+    setHead(f.name.replace(/\.(mid|midi)$/i, ""), "file opened from this device");
+    toArchive(playingMsg());
+    f.arrayBuffer().then(b => loadMidi(b, f.name));
+  }
+  $("file").onchange = e => { const f = e.target.files[0]; if (f) openLocal(f); e.target.value = ""; };
+  const stage = $("stage");
+  ["dragenter", "dragover"].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); stage.classList.add("drop"); }));
+  ["dragleave", "drop"].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); stage.classList.remove("drop"); }));
+  window.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) openLocal(f); });
+
+  // ------------------------------------------------------------ pannello ⚙ e Archivio
+  const panel = $("setPanel"), drawer = $("drawer"), frameEl = $("archFrame");
+  const embedded = window.top !== window;
+  function openPanel() { closeDrawer(); closeTr(); panel.hidden = false; $("btnSet").classList.add("open"); $("btnSet").setAttribute("aria-expanded", "true"); }
+  function closePanel() { panel.hidden = true; $("btnSet").classList.remove("open"); $("btnSet").setAttribute("aria-expanded", "false"); }
+  $("btnSet").onclick = () => panel.hidden ? openPanel() : closePanel();
+  $("setClose").onclick = closePanel;
+  const fsOk = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+  if (!fsOk) $("btnFull").hidden = true;
+  $("btnFull").onclick = () => {
+    closePanel();
+    const d = document, el = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+    else (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+  };
+  // l'Archivio è la pagina dell'elenco brani, caricata nel cassetto: sceglie le versioni e le
+  // manda qui (messaggio "open"); qui gli si dice quale versione sta suonando ("playing")
+  function toArchive(msg) {
+    try { if (frameEl.getAttribute("src") && frameEl.contentWindow) frameEl.contentWindow.postMessage(msg, location.origin); } catch (e) {}
+  }
+  function playingMsg() { const r = archRef(curSrc); return { dk: "playing", song: r ? r.song : null, file: r ? r.file : null }; }
+  function openDrawer() {
+    closePanel(); closeTr();
+    if (!frameEl.getAttribute("src")) {
+      const v = new URLSearchParams(location.search).get("v") || "";
+      frameEl.setAttribute("src", "/archivio-ui?v=" + encodeURIComponent(v));
+    } else toArchive(playingMsg());
+    drawer.hidden = false;
+    $("btnArch").classList.add("open"); $("btnArch").setAttribute("aria-expanded", "true");
+  }
+  function closeDrawer() {
+    if (drawer.hidden) return;
+    drawer.hidden = true;
+    $("btnArch").classList.remove("open"); $("btnArch").setAttribute("aria-expanded", "false");
+    cv.focus({ preventScroll: true });
+  }
+  $("btnArch").onclick = () => drawer.hidden ? openDrawer() : closeDrawer();
+  // il pannello Trascrivi: link, playlist o file da trascrivere e l'elenco dei lavori della coda;
+  // "Apri" su un lavoro finito manda qui la versione salvata nell'Archivio
+  const trDrawer = $("trDrawer"), trFrame = $("trFrame");
+  function openTr() {
+    closePanel(); closeDrawer();
+    if (!trFrame.getAttribute("src")) {
+      const v = new URLSearchParams(location.search).get("v") || "";
+      trFrame.setAttribute("src", "/trascrivi-ui?v=" + encodeURIComponent(v));
+    } else { try { trFrame.contentWindow.postMessage({ dk: "shown" }, location.origin); } catch (e) {} }
+    trDrawer.hidden = false;
+    $("btnTr").classList.add("open"); $("btnTr").setAttribute("aria-expanded", "true");
+  }
+  function closeTr() {
+    if (trDrawer.hidden) return;
+    trDrawer.hidden = true;
+    $("btnTr").classList.remove("open"); $("btnTr").setAttribute("aria-expanded", "false");
+    cv.focus({ preventScroll: true });
+  }
+  window.addEventListener("message", e => {
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.source === frameEl.contentWindow) {
+      if (e.data.dk === "ready") toArchive(playingMsg());
+      else if (e.data.dk === "close") closeDrawer();
+      else if (e.data.dk === "open" && typeof e.data.url === "string" && archRef(e.data.url)) openSrc(e.data.url);   // l'Archivio resta aperto
+    } else if (e.source === trFrame.contentWindow) {
+      if (e.data.dk === "ready") { try { trFrame.contentWindow.postMessage({ dk: "shown" }, location.origin); } catch (err) {} }
+      else if (e.data.dk === "close") closeTr();
+      else if (e.data.dk === "queued") setTimeout(pollWork, 300);
+      else if (e.data.dk === "open" && typeof e.data.url === "string" && archRef(e.data.url)) { openSrc(e.data.url); closeTr(); }
+    }
+  });
+  window.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || S.edit || $("dlgEdit").open) return;
+    if (!panel.hidden) closePanel(); else if (!drawer.hidden) closeDrawer(); else if (!trDrawer.hidden) closeTr();
+  });
+
+  // ------------------------------------------------------------ brano
+  // testata: titolo e riga sotto; se sono tagliati si leggono per intero passandoci sopra
+  function setHead(title, meta) {
+    $("songTitle").textContent = $("songTitle").title = title;
+    $("songMeta").textContent = $("songMeta").title = meta;
+    if (!embedded) document.title = title + " · Dusty Keys";
+  }
+  // titolo, artista, album e traccia del brano dell'Archivio in testata
+  async function showSongInfo(url) {
+    const r = archRef(url);
+    if (!r) { setHead(decodeURIComponent(url.split("/").pop()).replace(/\.(mid|midi)$/i, ""), ""); return; }
+    try {
+      const s = await (await fetch(`/api/archivio/${encodeURIComponent(r.song)}`, { cache: "no-store" })).json();
+      if (!s.versions || curSrc !== url) return;
+      const v = s.versions.find(x => x.file === r.file) || {};
+      const parts = s.title.split(" - ");
+      const title = s.artist && parts.length > 1 && parts[0].toLowerCase() === s.artist.toLowerCase() ? parts.slice(1).join(" - ") : s.title;
+      setHead(title, [s.artist, s.album, s.track_number != null ? "track " + s.track_number : "", v.label].filter(Boolean).join(" · "));
+    } catch (e) { /* solo la testata: il brano si carica lo stesso */ }
+  }
+  // true se si può lasciare il MIDI aperto: non ha modifiche, oppure sono state salvate o scartate
+  async function canLeave() {
+    if (!S.dirty) return true;
+    const choice = await askEdit();
+    if (choice === "cancel" || (choice === "save" && !(await saveToArchive()))) return false;
+    setDirty(false);
+    return true;
+  }
+  // apre un brano scelto dall'Archivio o dal pannello Trascrivi; quello già aperto resta dov'è
+  async function openSrc(url) {
+    if (url === curSrc) return;
+    if (await canLeave()) loadSrc(url); else toArchive(playingMsg());   // rinuncia: l'Archivio torna a indicare il brano aperto
+  }
+  function loadSrc(url) {
+    pause();
+    curSrc = url;
+    const r = archRef(url);
+    archSong = r ? r.song : null; archFile = r ? r.file : null;
+    setTr(0, false);
+    $("trVal").title = archSong ? "Remembered for this version: the MIDI file in the archive does not change. Double-click to go back to 0" : "Double-click to go back to 0";
+    if (archSong) {
+      try { localStorage.setItem("dk-last", url); } catch (e) {}
+      fetch(`/api/archivio/${encodeURIComponent(archSong)}/transpose?file=${encodeURIComponent(archFile)}`).then(x => x.ok ? x.json() : null)
+        .then(d => { if (d && d.transpose && curSrc === url) setTr(d.transpose, false); }).catch(() => {});
+    }
+    showSongInfo(url);
+    fetch(url).then(x => { if (!x.ok) throw new Error(x.status); return x.arrayBuffer(); })
+      .then(b => { if (curSrc === url) loadMidi(b, decodeURIComponent(url.split("/").pop())); })
+      .catch(() => {
+        if (curSrc !== url) return;
+        setStatus("Can't load the MIDI file");
+        if (archSong) { try { localStorage.removeItem("dk-last"); } catch (e) {} }
+        curSrc = null; archSong = null; toArchive(playingMsg());   // nessun brano aperto: si può riprovare
+      });
+    toArchive(playingMsg());
+  }
+
+  // ------------------------------------------------------------ Trascrivi e stato dei lavori
+  // Il pulsante apre il pannello Trascrivi e dice a che punto è la coda: "8/20" brani conclusi,
+  // "✓ 20/20" per qualche minuto a coda finita. Dettagli col mouse sopra o con un tocco lungo.
+  const btnTr = $("btnTr"), qBadge = $("qBadge"), qTip = $("qTip");
+  const RECENT = 15 * 60;   // per quanto resta l'esito di una coda finita
+  let work = null, tipTimer = null, pressTimer = null, longPress = false;
+  function seenFinished() { try { return Number(localStorage.getItem("dk-coda-vista")) || 0; } catch (e) { return 0; } }
+  function queueShown(q, now) {
+    if (!q) return null;
+    if (q.running) return "run";
+    if (q.finished && now - q.finished < RECENT && q.finished > seenFinished()) return "end";
+    return null;
+  }
+  function renderWork() {
+    const d = work, q = d && d.queue;
+    const mode = d ? queueShown(q, d.now) : null;
+    let badge = "", cls = "qb", tip = [];
+    if (mode === "run") {
+      badge = `<span class="dot"></span>${q.done}/${q.total}`;
+      tip.push(`<b>Queue: ${q.done} of ${q.total} songs done</b>`);
+      if (q.current) tip.push(`${esc(q.current.title)}<small>${esc(q.current.phase || "in progress")}</small>`);
+      if (q.failed) tip.push(`<small>${q.failed} failed</small>`);
+    } else if (mode === "end") {
+      const ok = q.done - q.failed - q.skipped;
+      cls += q.failed ? " warn" : " ok";
+      badge = `✓ ${ok}/${q.total}` + (q.failed ? `<span class="long"> · ${q.failed} failed</span>` : "");
+      tip.push(`<b>Queue finished: ${ok} of ${q.total} songs in the archive</b>`);
+      if (q.failed) tip.push(`<small>${q.failed} failed: details are in the Transcribe panel</small>`);
+      if (q.skipped) tip.push(`<small>${q.skipped} skipped (queue stopped)</small>`);
+    }
+    qBadge.className = cls; qBadge.innerHTML = badge; qBadge.hidden = !badge;
+    qTip.innerHTML = tip.map(t => `<div>${t}</div>`).join("");
+    const plain = tip.length ? qTip.textContent : "";
+    btnTr.title = plain ? "Transcribe · " + tip.map(t => t.replace(/<small>/g, " · ").replace(/<[^>]+>/g, "")).join(" · ") : "Transcribe";
+    if (!tip.length) qTip.hidden = true;
+    return mode;
+  }
+  function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+  let pollT = null;
+  async function pollWork() {
+    clearTimeout(pollT);
+    let busy = false;
+    if (!document.hidden) {
+      try {
+        work = await (await fetch("/api/stato", { cache: "no-store" })).json();
+        busy = renderWork() === "run";
+      } catch (e) { /* server riavviato o spento: si riprova */ }
+    }
+    pollT = setTimeout(pollWork, busy ? 2500 : 10000);
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pollWork(); });
+  function showTip() {
+    if (!qTip.innerHTML) return;
+    qTip.hidden = false; clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => { qTip.hidden = true; }, 4000);
+  }
+  btnTr.addEventListener("pointerdown", e => {
+    longPress = false;
+    if (e.pointerType === "mouse") return;
+    pressTimer = setTimeout(() => { longPress = true; showTip(); }, 500);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => btnTr.addEventListener(ev, () => clearTimeout(pressTimer)));
+  btnTr.addEventListener("contextmenu", e => { if (longPress) e.preventDefault(); });
+  btnTr.addEventListener("click", e => {
+    if (longPress) { e.preventDefault(); longPress = false; return; }
+    const q = work && work.queue, mode = work ? queueShown(q, work.now) : null;
+    if (mode === "end") { try { localStorage.setItem("dk-coda-vista", String(q.finished)); } catch (err) {} renderWork(); }
+    if (trDrawer.hidden) openTr(); else closeTr();
+  });
+  pollWork();
+
+  // ------------------------------------------------------------ avvio
+  new ResizeObserver(layout).observe(cv);
+  layout();
+  // brano indicato nell'indirizzo; altrimenti l'ultimo aperto dall'Archivio; altrimenti si apre l'Archivio
+  let start = new URLSearchParams(location.search).get("src");
+  if (!start) { try { start = localStorage.getItem("dk-last"); } catch (e) {} }
+  if (start) loadSrc(start);
+  // /player#archivio (pulsante Archivio della pagina Trascrivi): si apre con il cassetto aperto
+  if (location.hash === "#trascrivi" || location.hash === "#coda") openTr();
+  else if (!start || location.hash === "#archivio") openDrawer();
+  if (location.hash) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
+  requestAnimationFrame(frame);
+  window.pianoRoll = { state: S, loadMidi, loadSrc, view, keyX, keyW };   // utile per il debug dalla console
+})();
+</script>
+<dialog id="dlgEdit">
+  <form method="dialog">
+    <p id="dlgEditText"></p>
+    <div class="dlg-acts">
+      <button value="cancel">Cancel</button>
+      <button value="discard">Don't save</button>
+      <button value="save" class="primary" id="dlgEditSave">Save</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

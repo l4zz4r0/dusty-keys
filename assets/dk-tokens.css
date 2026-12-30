@@ -1,0 +1,25 @@
+/* Dusty Keys · Copyright © 2026 l4zz4r0.
+   Colori e caratteri comuni al piano roll, all'Archivio e al pannello Trascrivi (un solo posto
+   da cambiare). Palette: gommalacca dei 78 giri, ottone, avorio dei tasti, rosso "sangue di bue". */
+:root {
+  --bg: #15110d;          /* gommalacca */
+  --panel: #1e1813;
+  --raised: #2a221b;      /* pulsanti */
+  --line: #3a2f25;
+  --fg: #ece2cc;
+  --muted: #9c8f78;
+  --accent: #d4a24c;      /* ottone */
+  --ink: #1b1612;         /* testo sui pulsanti accesi */
+  --oxblood: #a3453d;     /* sangue di bue */
+  --on-bad: #fff6ec;      /* testo sul rosso */
+  --bad: #e0907f;         /* testo di errori ed eliminazioni */
+  --ok: #7fbfd0;          /* azzurro polvere: esiti riusciti (e mano sinistra nel piano roll) */
+  --soft: #cbbca0;        /* testo secondario caldo: note, spiegazioni */
+  --link: #dcb86a;        /* testo che si può toccare */
+  --lift: #241d17;        /* riga in evidenza */
+  --chosen: #2f261d;      /* elemento scelto o pulsante acceso */
+  --display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --ui: system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}

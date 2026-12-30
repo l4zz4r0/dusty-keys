@@ -1,0 +1,589 @@
+<!doctype html>
+<!-- Dusty Keys · Copyright © 2026 l4zz4r0. License: GNU AGPL v3 or later (see LICENSE).
+     Trascrivi: il pannello del piano roll per trascrivere un video, una playlist o dei file audio.
+     Tutto passa dalla coda (un brano o venti è lo stesso); sotto, l'elenco dei lavori. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Dusty Keys · Transcribe</title>
+<link rel="icon" href="/dk-assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/dk-assets/dk-tokens.css">
+<style>
+  /* colori e caratteri comuni: /dk-assets/dk-tokens.css; qui solo quelli del pannello */
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--panel); color: var(--fg); font: 14px/1.4 var(--ui); }
+  .app { display: flex; flex-direction: column; height: 100%; }
+  .head { padding: 14px 16px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 10px; }
+  .title { display: flex; align-items: baseline; gap: 10px; }
+  .title b { font: italic 700 22px var(--display); }
+  .count { color: var(--muted); font-size: 12px; margin-left: auto; text-align: right; }
+  #close { background: transparent; border-color: transparent; }
+  button, .btn { font: 600 13.5px var(--ui); color: var(--fg); background: var(--raised); border: 1px solid var(--line);
+    border-radius: 8px; padding: 0 12px; min-height: 40px; min-width: 40px; cursor: pointer; text-decoration: none;
+    white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  button:hover, .btn:hover { border-color: var(--muted); }
+  button:focus-visible, .btn:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.primary, .btn.primary { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+  button.ghost, .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.big { width: 100%; min-height: 48px; font-size: 15px; border-radius: 10px; }
+  input[type=url], input[type=text], input[type=number] { font: 14px var(--ui); color: var(--fg); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; min-height: 44px; width: 100%; min-width: 0; }
+  input::placeholder { color: #7d715d; }
+  input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; flex: none; }
+  .linkrow { display: flex; gap: 8px; }
+  .drop { border: 1px dashed #4a3d30; border-radius: 10px; min-height: 64px; display: flex; align-items: center;
+    justify-content: center; gap: 10px; color: var(--muted); font-size: 13.5px; padding: 8px 12px; text-align: center; cursor: pointer; }
+  .drop.over { border-color: var(--accent); color: var(--fg); background: var(--lift); }
+  .drop svg { width: 20px; height: 20px; flex: none; }
+  .drop u { color: var(--link); text-decoration: underline; }
+  .body { flex: 1; overflow: auto; min-height: 0; }
+  .sec { padding: 12px 16px; display: grid; gap: 10px; }
+  .sec + .sec { border-top: 1px solid var(--line); }
+  .cap { font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+    display: flex; align-items: center; gap: 8px; min-height: 28px; }
+  .cap .r { margin-left: auto; display: flex; gap: 6px; text-transform: none; letter-spacing: 0; font-weight: 600; }
+  .fl { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
+  .g2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .g-tr { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 8px; }
+  .note { color: var(--muted); font-size: 12.5px; }
+  .warn { color: #e8c27a; font-size: 12.5px; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0; padding: 6px 10px 10px; display: flex; flex-wrap: wrap; gap: 6px 14px; min-width: 0; }
+  legend { font-size: 11.5px; color: var(--muted); padding: 0 4px; }
+  fieldset label { display: flex; gap: 6px; align-items: center; font-size: 13.5px; cursor: pointer; min-height: 28px; }
+  fieldset label.off { opacity: .45; cursor: default; }
+  details.opts > summary, details.more > summary { list-style: none; cursor: pointer; display: flex; gap: 8px; align-items: baseline; }
+  details > summary::-webkit-details-marker { display: none; }
+  details.opts > summary { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  details.opts > summary b { font-weight: 600; }
+  details.opts > summary .sum { color: var(--soft); min-width: 0; }
+  details.opts > summary .chg { margin-left: auto; color: var(--link); flex: none; }
+  details.opts[open] > summary { display: none; }
+  details.opts > .inner { display: grid; gap: 10px; }
+  details.more > summary { color: var(--soft); font-size: 13.5px; min-height: 32px; align-items: center; }
+  details.more > summary::before { content: "▸"; color: var(--muted); font-size: 11px; transition: transform .15s; }
+  details.more[open] > summary::before { transform: rotate(90deg); }
+  details.more > .inner { display: grid; gap: 10px; padding: 6px 0 4px 18px; }
+  .guide { font-size: 13px; color: var(--soft); display: grid; gap: 8px; }
+  .guide p { margin: 0; } .guide b { color: var(--fg); }
+  .tracks { border: 1px solid var(--line); border-radius: 8px; padding: 4px; display: grid; gap: 1px; max-height: 340px; overflow: auto; }
+  .tr { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; font-size: 13.5px; cursor: pointer; }
+  .tr:nth-child(odd) { background: var(--lift); }
+  .tr .n { width: 22px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; flex: none; }
+  .tr .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tr .d { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; flex: none; }
+  .chip { color: var(--muted); font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; white-space: nowrap; flex: none; }
+  .files { display: grid; gap: 6px; }
+  .file { display: grid; grid-template-columns: minmax(0, 1fr) 70px auto; gap: 6px; align-items: center; }
+  .file .bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .file .bar span { display: block; height: 100%; background: var(--accent); }
+  .foot { padding: 12px 16px 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; background: var(--panel); }
+  .jobs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0 10px 16px; }
+  .job { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; }
+  .job.run { border-color: #5c4a32; background: var(--lift); }
+  .job .h { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .job .h b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job .h .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .job .h .tm { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; }
+  .job .ok { color: var(--ok); font-weight: 700; flex: none; }
+  .job .ko { color: var(--bad); font-weight: 700; flex: none; }
+  .job .ph { color: var(--soft); font-size: 12.5px; }
+  .job .st { color: var(--muted); font-size: 12px; }
+  .err { color: var(--bad); font-size: 12.5px; }
+  .file .err { grid-column: 1 / -1; }
+  .job .pb { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .job .pb span { display: block; height: 100%; background: var(--accent); transition: width .4s; }
+  .job .acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .job .acts button, .job .acts .btn { min-height: 36px; font-size: 13px; }
+  .job audio { width: 100%; height: 36px; }
+  .job.wait { display: flex; align-items: center; gap: 8px; }
+  .job.wait .h { flex: 1; }
+  .again { font-size: 11px; color: var(--muted); border: 1px dashed var(--line); border-radius: 999px; padding: 0 6px; white-space: nowrap; flex: none; }
+  .empty { color: var(--muted); padding: 6px 16px 16px; font-size: 13px; }
+  .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--raised); max-width: calc(100% - 32px);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font-size: 13px; z-index: 5; }
+  .toast.bad { border-color: var(--oxblood); }
+  /* telefono in orizzontale (schermo basso): testata compatta */
+  @media (max-height: 520px) {
+    .head { padding: 8px 12px; gap: 6px; }
+    .title b { font-size: 18px; }
+    .drop { min-height: 44px; padding: 4px 10px; }
+  }
+  @media (max-width: 420px) { .job .h .sub { display: none; } .g2 { grid-template-columns: minmax(0, 1fr); } }
+  @media (prefers-reduced-motion: reduce) { details.more > summary::before, .job .pb span { transition: none; } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="head">
+    <div class="title">
+      <b>Transcribe</b>
+      <span class="count" id="count"></span>
+      <button id="close" aria-label="Close" title="Close (Esc)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="linkrow">
+      <input type="url" id="url" placeholder="Paste a YouTube link: a video or a playlist" aria-label="YouTube link" autocomplete="off">
+      <button id="clear" aria-label="Remove the link and files" title="Start over" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <label class="drop" id="drop">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+      <span>or drop one or more audio files here · <u>choose…</u></span>
+      <input type="file" id="file" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.aif,.aiff,.opus" multiple hidden>
+    </label>
+  </div>
+  <div class="body" id="body">
+    <div id="source"></div>
+    <div class="sec" id="optsec" hidden></div>
+    <div class="sec" style="padding-bottom: 6px">
+      <div class="cap">Jobs<span class="r"><button class="ghost" id="stop" hidden>Stop queue</button><button class="ghost" id="resume" hidden>Resume queue</button><button class="ghost" id="clearDone" hidden>Clear finished</button></span></div>
+    </div>
+    <div class="jobs" id="jobs"></div>
+    <div class="empty" id="noJobs">No jobs yet. Paste a YouTube link or choose some files: songs are queued one after another and end up in the Archive.</div>
+  </div>
+  <div class="foot" id="foot" hidden>
+    <button class="primary big" id="go">Transcribe</button>
+    <span class="note" id="goNote"></span>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const fmt = s => { if (s == null) return ""; s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    return h ? `${h} h ${String(m).padStart(2, "0")} min` : `${m}:${String(x).padStart(2, "0")}`; };
+  const toPlayer = msg => { try { if (window.parent !== window) window.parent.postMessage(msg, location.origin); } catch (e) {} };
+  function toast(msg, bad) {
+    const t = $("toast"); t.textContent = msg; t.className = "toast" + (bad ? " bad" : ""); t.hidden = false;
+    clearTimeout(toast.timer); toast.timer = setTimeout(() => t.hidden = true, bad ? 6000 : 3500);
+  }
+  async function api(url, opt) {
+    let r;
+    try { r = await fetch(url, opt); }
+    catch (e) { throw new Error("The computer did not respond: try again"); }   // il browser direbbe solo "Load failed"
+    let d = null; try { d = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error((d && d.detail) || "Failed");
+    return d;
+  }
+  const post = (url, body) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+
+  // ------------------------------------------------------------ opzioni (stesse del modulo Ritrascrivi)
+  let options = null;
+  // scelte del pannello: restano finché la pagina è aperta (non vengono ricordate fra un avvio e l'altro)
+  // opzioni di serie (0.31.5): Aria-AMT, nessuna pulizia, intonazione corretta, ribattute non unite,
+  // voce tolta con RoFormer (se RoFormer non è installato: nessuna separazione)
+  const opt = { models: null, clean: "nessuna", fix_tuning: true, merge_repeated: false, trim_long: false,
+    separate: "nessuna", device: "auto", use_range: false, start: 0, end: 60, min_velocity: 0, min_duration_ms: 0 };
+  async function loadOptions() {
+    if (options) return options;
+    options = await api("/api/opzioni");
+    opt.models = [options.default_model];
+    opt.separate = options.default_separation || "nessuna";
+    return options;
+  }
+  function optSummary() {
+    const names = Object.fromEntries(options.engines.map(e => [e.id, e.label]));
+    const p = [opt.models.map(m => names[m]).join(" + ") || "no engine"];
+    const sep = options.separations.find(s => s.value === opt.separate);
+    if (opt.separate !== "nessuna" && sep) p.push(sep.label.replace(", recommended", "").replace(/^\w/, c => c.toLowerCase()));
+    if (opt.clean !== "nessuna") p.push(options.clean.find(c => c.value === opt.clean).label.toLowerCase() + " cleanup");
+    p.push(opt.fix_tuning ? "pitch corrected" : "original pitch");
+    if (opt.merge_repeated) p.push("split notes joined");
+    if (opt.trim_long) p.push("faded notes shortened");
+    if (opt.use_range) p.push(`only ${fmt(opt.start)}–${fmt(opt.end)}`);
+    return p.join(" · ");
+  }
+  function radioSet(legend, name, list, value, onPick) {
+    const f = el("fieldset"); if (legend) f.append(el("legend", null, legend));
+    for (const o of list) {
+      const l = el("label", o.ready === false ? "off" : null); const r = el("input"); r.type = "radio"; r.name = name; r.value = o.value;
+      r.checked = o.value === value; r.disabled = o.ready === false;
+      if (o.ready === false) l.title = `${o.engine} is not installed: install it from the start menu (./start.sh)`;
+      r.addEventListener("change", () => { onPick(o.value); refreshSummary(); });
+      l.append(r, o.label); f.append(l);
+    }
+    return f;
+  }
+  function check(label, key) {
+    const l = el("label"); const c = el("input"); c.type = "checkbox"; c.checked = !!opt[key];
+    c.addEventListener("change", () => { opt[key] = c.checked; refreshSummary(); });
+    l.append(c, label); return l;
+  }
+  let summaryEl = null;
+  function refreshSummary() { if (summaryEl) summaryEl.textContent = optSummary(); }
+  function renderOptions(collapsed) {
+    const sec = $("optsec"); sec.replaceChildren(); sec.hidden = false;
+    const d = el("details", "opts"); d.open = !collapsed;
+    const sum = el("summary"); sum.append(el("b", null, "Options")); summaryEl = el("span", "sum", optSummary()); sum.append(summaryEl, el("span", "chg", "Change"));
+    d.append(sum);
+    const inner = el("div", "inner");
+    // motori
+    const eng = el("fieldset"); eng.append(el("legend", null, "Engines"));
+    for (const e of options.engines) {
+      const l = el("label", e.ready ? null : "off"); const c = el("input"); c.type = "checkbox"; c.value = e.id;
+      c.checked = opt.models.includes(e.id); c.disabled = !e.ready;
+      if (!e.ready) l.title = "Not installed: " + (options.hints[e.id] || "install it from the start menu (./start.sh)");
+      c.addEventListener("change", () => {
+        opt.models = options.engines.filter(x => eng.querySelector(`input[value="${x.id}"]`).checked).map(x => x.id);
+        refreshSummary();
+      });
+      l.append(c, e.label); eng.append(l);
+    }
+    inner.append(eng);
+    inner.append(radioSet("Audio cleanup", "clean", options.clean, opt.clean, v => opt.clean = v));
+    const notes = el("fieldset");
+    notes.append(check("Correct the pitch", "fix_tuning"), check("Join split notes", "merge_repeated"),
+                 check("Shorten notes that have already faded", "trim_long"));
+    inner.append(notes);
+    inner.append(radioSet("Separation", "sep", options.separations, opt.separate, v => opt.separate = v));
+    // opzioni avanzate
+    const adv = el("details", "more"); adv.append(el("summary", null, "Advanced options"));
+    const ai = el("div", "inner");
+    ai.append(radioSet("Device", "dev", ["auto", "cuda", "mps", "cpu"].map(v => ({ value: v, label: v })), opt.device, v => opt.device = v));
+    const rng = el("fieldset"); rng.append(el("legend", null, "Range"));
+    const useR = check("Only transcribe a range", "use_range");
+    const numIn = (key, label) => { const l = el("label", "fl"); l.style.flex = "1 1 100px"; l.append(label); const i = el("input"); i.type = "number"; i.min = 0; i.value = opt[key];
+      i.addEventListener("input", () => { opt[key] = Number(i.value) || 0; refreshSummary(); }); l.append(i); return l; };
+    rng.append(useR, numIn("start", "Start (s)"), numIn("end", "End (s)"));
+    ai.append(rng);
+    const flt = el("fieldset"); flt.append(el("legend", null, "Filters"));
+    flt.append(numIn("min_velocity", "Minimum velocity (0–60)"), numIn("min_duration_ms", "Minimum note length (ms)"));
+    ai.append(flt);
+    adv.append(ai);
+    // guida
+    const guide = el("details", "more"); guide.append(el("summary", null, "How to choose"));
+    const g = el("div", "inner guide");
+    for (const [b, t] of GUIDE) { const p = el("p"); p.append(el("b", null, b + ". "), t); g.append(p); }
+    guide.append(g);
+    const row = el("div"); row.style.cssText = "display: grid; gap: 2px"; row.append(adv, guide);
+    inner.append(row);
+    d.append(inner);
+    sec.append(d);
+  }
+  const GUIDE = [
+    ["Engines", "Aria-AMT is the most robust on worn 78s (it needs an NVIDIA GPU). ByteDance also detects the pedal. Transkun does well on solo piano with clean audio. Pick more than one to compare them on the same audio."],
+    ["Audio cleanup", "Light removes clicks and crackle, Medium also reduces hiss, Strong is for very damaged audio. The stronger it is, the more likely it is to erase soft notes: None or Light is usually enough."],
+    ["Correct the pitch", "Brings the recording to A = 440 Hz: useful for 78s cut or transferred at the wrong speed."],
+    ["Join split notes", "A held note that was split into several quick strikes becomes one note again. Leave it off for tremolos and clusters of chords (Walter Roland)."],
+    ["Shorten notes that have already faded", "For records with a lot of resonance, when the notes of a passage stay lit in the piano roll until the next strike (arpeggios, tremolos)."],
+    ["Separation", "None for solo piano: it is the most faithful. Remove vocals for singer and piano (RoFormer is more accurate). Isolate the piano is a last resort."],
+    ["Advanced options", "A minimum velocity of 10–20 removes ghost notes. Transcribing only a range lets you try settings on a few seconds of music."],
+  ];
+
+  // ------------------------------------------------------------ sorgente: link o file
+  // src: null | {kind:"video", ...} | {kind:"playlist", ...} | {kind:"files", files:[...]}
+  let src = null, linkSeq = 0;
+  const fieldIn = (label, value, onInput, type) => {
+    const l = el("label", "fl"); l.append(label); const i = el("input"); i.type = type || "text"; i.value = value ?? "";
+    i.addEventListener("input", () => onInput(i.value)); l.append(i); return l;
+  };
+  function renderSource() {
+    const box = $("source"); box.replaceChildren();
+    $("clear").hidden = !src && !$("url").value.trim();
+    $("drop").hidden = !!src && src.kind !== "files";
+    if (!src) { $("optsec").hidden = true; $("foot").hidden = true; return; }
+    const sec = el("div", "sec");
+    if (src.kind === "loading") {
+      sec.append(el("div", "note", src.text)); box.append(sec); $("optsec").hidden = true; $("foot").hidden = true; return;
+    }
+    if (src.kind === "video" || (src.kind === "files" && src.files.length === 1)) {
+      const it = src.kind === "video" ? src.item : src.files[0];
+      sec.append(el("div", "cap", src.kind === "video" ? "Song · from the video" : "Song · from the file"));
+      if (src.kind === "files") sec.append(fileRow(it, true));
+      sec.append(fieldIn("Title", it.title, v => it.title = v));
+      const r = el("div", "g-tr"); r.append(fieldIn("Artist", it.artist, v => it.artist = v), fieldIn("Track", it.track_number, v => it.track_number = v, "number"));
+      sec.append(r, fieldIn("Album", it.album, v => it.album = v));
+      if (src.kind === "video" && !src.read) sec.append(el("div", "warn", "Can't read the video details: fill them in yourself or leave them empty."));
+      if (src.kind === "video" && src.archived) sec.append(el("div", "note", `This video is already in the Archive (“${src.archived}”): new versions are added to that song if title, album and track stay the same.`));
+      sec.append(el("div", "note", "No album: the song goes under Singles in the Archive."));
+    } else if (src.kind === "files") {
+      const cap = el("div", "cap", `Audio files · ${src.files.length}`); sec.append(cap);
+      const g = el("div", "g2"); g.append(fieldIn("Artist", src.artist, v => src.artist = v), fieldIn("Album", src.album, v => src.album = v));
+      sec.append(g);
+      const list = el("div", "files"); for (const f of src.files) list.append(fileRow(f, false)); sec.append(list);
+      sec.append(el("div", "note", "Each file's title and track number come from its tags, if any, otherwise from the file name."));
+    } else if (src.kind === "playlist") {
+      const cap = el("div", "cap", `Playlist · ${src.entries.length} songs`);
+      const r = el("span", "r"); const all = el("button", null, "All"), none = el("button", null, "None");
+      all.addEventListener("click", () => { src.entries.forEach(e => e.on = true); renderSource(); });
+      none.addEventListener("click", () => { src.entries.forEach(e => e.on = false); renderSource(); });
+      r.append(all, none); cap.append(r); sec.append(cap);
+      sec.append(el("div", "note", src.title));
+      const g = el("div", "g2"); g.append(fieldIn("Artist", src.artist, v => src.artist = v), fieldIn("Album", src.album, v => src.album = v));
+      sec.append(g);
+      const list = el("div", "tracks");
+      for (const e of src.entries) {
+        const l = el("label", "tr"); const c = el("input"); c.type = "checkbox"; c.checked = e.on;
+        c.addEventListener("change", () => { e.on = c.checked; updateGo(); });
+        l.append(c, el("span", "n", String(e.index)), el("span", "t", e.title));
+        if (e.archived) l.append(el("span", "chip", "already archived"));
+        l.append(el("span", "d", fmt(e.duration)));
+        list.append(l);
+      }
+      sec.append(list);
+      const total = src.entries.reduce((a, e) => a + (e.duration || 0), 0);
+      sec.append(el("div", "note", (total ? `About ${fmt(total)} of music. ` : "") + "With the album filled in, the songs stay together in the Archive, numbered as in the playlist. Songs already in the Archive are not ticked."));
+    }
+    box.append(sec);
+    renderOptions(src.kind === "playlist" || (src.kind === "files" && src.files.length > 1));
+    $("foot").hidden = false;
+    updateGo();
+  }
+  function fileRow(f, single) {
+    const row = el("div", "file");
+    const name = el("span", "note", f.name); name.style.cssText = "overflow: hidden; text-overflow: ellipsis; white-space: nowrap";
+    const st = el("span", "note", f.token ? "ready" : (f.error ? "error" : `${Math.round((f.progress || 0) * 100)}%`));
+    const rm = el("button", "ghost", "Remove"); rm.style.minHeight = "32px";
+    rm.addEventListener("click", e => { e.preventDefault(); removeFile(f); });
+    row.append(name, st, rm);
+    if (!f.token && !f.error) { const b = el("div", "bar"); const s = el("span"); s.style.width = `${Math.round((f.progress || 0) * 100)}%`; b.append(s); row.append(b); f.bar = s; f.st = st; }
+    if (f.error) { row.append(el("div", "err", f.error)); }
+    return row;
+  }
+  function removeFile(f) {
+    if (f.xhr) f.xhr.abort();
+    if (f.token) fetch(`/api/trascrivi/file/${encodeURIComponent(f.token)}`, { method: "DELETE" }).catch(() => {});
+    src.files = src.files.filter(x => x !== f);
+    if (!src.files.length) src = null;
+    renderSource();
+  }
+  function updateGo() {
+    const go = $("go"), note = $("goNote");
+    if (!src || src.kind === "loading") return;
+    let n = 1, wait = false;
+    if (src.kind === "playlist") n = src.entries.filter(e => e.on).length;
+    if (src.kind === "files") { n = src.files.filter(f => f.token).length; wait = src.files.some(f => !f.token && !f.error); }
+    go.textContent = wait ? "Uploading files…" : (n > 1 ? `Transcribe ${n} songs` : "Transcribe");
+    go.disabled = wait || n === 0;
+    note.textContent = n > 1 ? "They are queued one after another and end up in the Archive." : "";
+  }
+
+  async function readLink() {
+    const url = $("url").value.trim();
+    const seq = ++linkSeq;
+    if (!url) { if (src && src.kind !== "files") src = null; renderSource(); return; }
+    if (src && src.kind === "files") clearFiles();
+    src = { kind: "loading", text: /list=/.test(url) && !/[?&]v=/.test(url) ? "Reading the playlist…" : "Reading the video details…" };
+    renderSource();
+    try {
+      await loadOptions();
+      const d = await post("/api/trascrivi/link", { url });
+      if (seq !== linkSeq) return;
+      if (d.kind === "playlist") {
+        src = { kind: "playlist", title: d.title, artist: d.artist || "", album: d.album || "",
+                entries: d.entries.map(e => ({ ...e, on: !e.archived })) };
+      } else {
+        src = { kind: "video", read: d.read, archived: d.archived,
+                item: { kind: "youtube", url: d.url, title: d.title, artist: d.artist, album: d.album, track_number: d.track_number } };
+      }
+    } catch (e) {
+      if (seq !== linkSeq) return;
+      src = null; toast(e.message, true);
+    }
+    renderSource();
+  }
+  let linkTimer = null;
+  $("url").addEventListener("input", () => { clearTimeout(linkTimer); linkTimer = setTimeout(readLink, 450); });
+  $("url").addEventListener("keydown", e => { if (e.key === "Enter") { clearTimeout(linkTimer); readLink(); } });
+  function clearFiles() { if (src && src.kind === "files") for (const f of src.files) { if (f.xhr) f.xhr.abort(); if (f.token) fetch(`/api/trascrivi/file/${encodeURIComponent(f.token)}`, { method: "DELETE" }).catch(() => {}); } }
+  $("clear").addEventListener("click", () => { clearFiles(); $("url").value = ""; src = null; linkSeq++; renderSource(); $("url").focus(); });
+
+  // file: caricati subito, uno per volta, con l'avanzamento
+  async function addFiles(list) {
+    const audio = [...list].filter(f => /^audio\//.test(f.type) || /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|aif|aiff|wma)$/i.test(f.name));
+    if (!audio.length) { toast("Choose audio files (mp3, wav, flac…)", true); return; }
+    await loadOptions();
+    if (!src || src.kind !== "files") { $("url").value = ""; linkSeq++; src = { kind: "files", files: [], artist: "", album: "" }; }
+    const added = audio.map(f => ({ name: f.name, file: f, progress: 0, title: f.name.replace(/\.[^.]+$/, ""), artist: "", album: "", track_number: null }));
+    src.files.push(...added);
+    renderSource();
+    for (const f of added) await upload(f);
+  }
+  function upload(f) {
+    return new Promise(resolve => {
+      const x = new XMLHttpRequest(); f.xhr = x;
+      x.open("POST", "/api/trascrivi/file");
+      x.upload.onprogress = e => { if (e.lengthComputable) { f.progress = e.loaded / e.total; if (f.bar) f.bar.style.width = `${Math.round(f.progress * 100)}%`; if (f.st) f.st.textContent = `${Math.round(f.progress * 100)}%`; } };
+      x.onload = () => {
+        f.xhr = null;
+        let d = null; try { d = JSON.parse(x.responseText); } catch (e) {}
+        if (x.status === 200 && d) {
+          Object.assign(f, { token: d.token, title: d.title, artist: d.artist, album: d.album, track_number: d.track_number });
+          if (src && src.kind === "files" && src.files.length > 1) {   // artista e album comuni dai tag, se uguali
+            const ok = src.files.filter(z => z.token);
+            const same = k => ok.every(z => z[k] && z[k] === ok[0][k]) ? ok[0][k] : "";
+            if (!src.artist) src.artist = same("artist"); if (!src.album) src.album = same("album");
+          }
+        } else f.error = (d && d.detail) || "Upload failed";
+        if (src && src.kind === "files" && src.files.includes(f)) renderSource();
+        resolve();
+      };
+      x.onerror = x.onabort = () => { f.xhr = null; if (!f.token) f.error = f.error || "Upload interrupted"; resolve(); };
+      const fd = new FormData(); fd.append("file", f.file, f.name); x.send(fd);
+    });
+  }
+  $("file").addEventListener("change", e => { addFiles(e.target.files); e.target.value = ""; });
+  const drop = $("drop");
+  ["dragenter", "dragover"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === "drop" || e.target === document.documentElement) drop.classList.remove("over"); }));
+  document.addEventListener("drop", e => { drop.classList.remove("over"); if (e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
+
+  // ------------------------------------------------------------ avvio della trascrizione
+  $("go").addEventListener("click", async () => {
+    if (!src) return;
+    let items = [];
+    if (src.kind === "video") items = [src.item];
+    else if (src.kind === "files" && src.files.length === 1) items = [{ kind: "file", ...pick(src.files[0]) }];
+    else if (src.kind === "files") items = src.files.filter(f => f.token).map(f => ({ kind: "file", token: f.token, title: f.title,
+      artist: src.artist || f.artist, album: src.album || f.album, track_number: f.track_number }));
+    else if (src.kind === "playlist") items = src.entries.filter(e => e.on).map(e => ({ kind: "youtube", url: e.url, title: e.title,
+      duration: e.duration, artist: src.artist, album: src.album, track_number: src.album ? e.index : null }));
+    if (!opt.models.length) { renderOptions(false); toast("Choose at least one engine", true); return; }
+    $("go").disabled = true;
+    try {
+      const r = await post("/api/trascrivi", { items, settings: { models: opt.models, clean: opt.clean,
+        fix_tuning: opt.fix_tuning, merge_repeated: opt.merge_repeated, trim_long: opt.trim_long, separate: opt.separate,
+        device: opt.device, use_range: opt.use_range, start: opt.start, end: opt.end, min_velocity: opt.min_velocity, min_duration_ms: opt.min_duration_ms } });
+      const n = items.length;
+      toast(r.appended ? `${n === 1 ? "Added" : n + " songs added"} to the end of the queue` : (n === 1 ? "Transcription started" : `${n} songs queued`));
+      if (src.kind === "files") src.files.forEach(f => f.token = null);   // ora sono della coda: non vanno cancellati
+      toPlayer({ dk: "queued" });   // il pulsante Trascrivi del piano roll aggiorna subito l'indicatore
+      $("url").value = ""; src = null; linkSeq++; renderSource();
+      await loadJobs(); $("body").scrollTop = 0;
+    } catch (e) { toast(e.message, true); $("go").disabled = false; }
+  });
+  const pick = f => ({ token: f.token, title: f.title, artist: f.artist, album: f.album, track_number: f.track_number });
+
+  // ------------------------------------------------------------ lavori
+  let jobs = { items: [], running: false, stop: false }, pollT = null;
+  async function loadJobs() {
+    try { jobs = await api("/api/lavori", { cache: "no-store" }); renderJobs(); } catch (e) {}
+    clearTimeout(pollT);
+    pollT = setTimeout(loadJobs, jobs.running ? 1500 : 6000);
+  }
+  const cards = new Map();   // id del lavoro -> {sig, node}: schede già disegnate
+  function renderJobs() {
+    const items = jobs.items;
+    const run = items.filter(i => i.state === "corso"), wait = items.filter(i => i.state === "attesa");
+    const done = items.filter(i => !["corso", "attesa"].includes(i.state)).reverse();
+    // Mentre la coda lavora l'elenco si aggiorna ogni secondo e mezzo: le schede restano le stesse
+    // finché non cambiano (quella del brano in corso aggiorna solo fase, tempo e barra). Così un
+    // player aperto con "Ascolta l'audio usato" continua a suonare.
+    const box = $("jobs"), seen = new Set(), nodes = [];
+    for (const i of run) nodes.push(jobRun(i));
+    for (const i of [...wait, ...done]) {
+      const sig = JSON.stringify([i.state, i.title, i.msg, i.seconds, i.results, i.errors, i.audio, i.meta]);
+      let c = cards.get(i.id);
+      if (!c || c.sig !== sig) { c = { sig, node: i.state === "attesa" ? jobWait(i) : jobDone(i) }; cards.set(i.id, c); }
+      seen.add(i.id); nodes.push(c.node);
+    }
+    for (const id of [...cards.keys()]) if (!seen.has(id)) cards.delete(id);
+    box.replaceChildren(...nodes);
+    $("noJobs").hidden = items.length > 0;
+    $("stop").hidden = !(jobs.running && wait.length) || jobs.stop;
+    $("resume").hidden = !items.some(i => i.state === "saltato");
+    $("clearDone").hidden = !items.some(i => i.state === "fatto" || i.state === "fallito");   // i saltati restano
+    const cur = items.filter(i => i.run === jobs.run);
+    const fin = cur.filter(i => ["fatto", "fallito", "saltato"].includes(i.state)).length;
+    $("count").textContent = jobs.running ? (cur.length > 1 ? `${fin} of ${cur.length} done` : "1 in progress")
+      + (jobs.stop ? " · stops after this one" : "") : (items.length ? "nothing in progress" : "");
+  }
+  // titolo senza l'artista davanti ("Lil Johnson - Rock That Thing"): l'artista va accanto, in piccolo
+  function names(i) {
+    const artist = (i.meta && i.meta.artist) || "", album = (i.meta && i.meta.album) || "";
+    let title = i.title || "";
+    if (artist && title.toLowerCase().startsWith(artist.toLowerCase() + " - ")) title = title.slice(artist.length + 3);
+    return { title, sub: [artist, album].filter(Boolean).join(" · ") };
+  }
+  function head(i, icon) {
+    const h = el("div", "h"), n = names(i);
+    if (icon) h.append(icon);
+    const b = el("b", null, n.title); b.title = i.title; h.append(b);
+    if (i.target) h.append(el("span", "again", "retranscription"));
+    if (n.sub) h.append(el("span", "sub", n.sub));
+    return h;
+  }
+  // la scheda del brano in corso resta la stessa e si aggiorna: così la barra avanza senza scatti
+  let runCard = null;
+  function jobRun(i) {
+    const key = `${i.id}|${i.title}|${i.settings}`;
+    if (!runCard || runCard.key !== key) {
+      const node = el("div", "job run"), h = head(i), tm = el("span", "tm"), ph = el("div", "ph"), pb = el("div", "pb"), bar = el("span");
+      h.append(tm); pb.append(bar); node.append(h, ph, pb, el("div", "st", i.settings));
+      runCard = { key, node, tm, ph, bar };
+    }
+    runCard.tm.textContent = fmt(i.elapsed);
+    runCard.ph.textContent = i.phase || "in progress…";
+    runCard.bar.style.width = `${Math.max(2, Math.round((i.frac || 0) * 100))}%`;
+    return runCard.node;
+  }
+  function jobWait(i) {
+    const d = el("div", "job wait"); const h = head(i); d.append(h);
+    const b = el("button", "ghost", "Remove"); b.style.minHeight = "34px";
+    b.addEventListener("click", () => act(() => api(`/api/lavori/${i.id}`, { method: "DELETE" })));
+    d.append(b); return d;
+  }
+  function jobDone(i) {
+    const d = el("div", "job");
+    const ok = i.state === "fatto";
+    const h = head(i, el("span", ok ? "ok" : "ko", ok ? "✓" : (i.state === "saltato" ? "–" : "!")));
+    h.append(el("span", "tm", fmt(i.seconds))); d.append(h);
+    if (ok) {
+      const st = i.results.map(r => `${r.label} ${r.notes != null ? r.notes.toLocaleString("en-US") + " notes" : ""}` + (r.pedal ? `, ${r.pedal} pedal` : "")).join(" · ");
+      const ex = []; const merged = i.results.reduce((a, r) => a + (r.merged || 0), 0), trimmed = i.results.reduce((a, r) => a + (r.trimmed || 0), 0);
+      if (merged) ex.push(`${merged} split notes joined`); if (trimmed) ex.push(`${trimmed} notes shortened`);
+      d.append(el("div", "st", [st, ...ex].filter(Boolean).join(" · ")));
+      for (const e of i.errors || []) d.append(el("div", "err", `${e.label} failed: ${e.error}`));
+      const acts = el("div", "acts");
+      i.results.forEach((r, k) => {
+        const b = el("button", k === 0 ? "primary" : null, i.results.length > 1 ? `${r.label} →` : "Open in the piano roll →");
+        b.title = "Open in the piano roll";
+        b.addEventListener("click", () => openVersion(i.song, r.file));
+        acts.append(b);
+      });
+      if (i.audio) {
+        const a = el("button", "ghost", "Play the audio used"); a.style.marginLeft = "auto";
+        a.addEventListener("click", () => { const au = el("audio"); au.controls = true; au.src = `/api/lavori/${i.id}/audio`; a.replaceWith(au); au.play().catch(() => {}); });
+        acts.append(a);
+      }
+      d.append(acts);
+    } else {
+      d.append(el("div", "err", i.state === "saltato" ? "Skipped: the queue was stopped." : (i.msg || "Failed.")));
+      const acts = el("div", "acts");
+      const r = el("button", null, "Retry"); r.addEventListener("click", () => act(() => post(`/api/lavori/${i.id}/riprova`), "Queued again"));
+      const t = el("button", "ghost", "Remove"); t.addEventListener("click", () => act(() => api(`/api/lavori/${i.id}`, { method: "DELETE" })));
+      acts.append(r, t); d.append(acts);
+    }
+    return d;
+  }
+  async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (e) { toast(e.message, true); } loadJobs(); }
+  $("stop").addEventListener("click", () => act(() => post("/api/lavori/ferma"), "Finishing the current song, then stopping"));
+  $("clearDone").addEventListener("click", () => act(() => post("/api/lavori/togli-finiti")));
+  $("resume").addEventListener("click", () => act(async () => {
+    const r = await post("/api/lavori/riprendi");
+    toast((r.resumed === 1 ? "1 song queued again" : `${r.resumed} songs queued again`)
+      + (r.missing ? ` · ${r.missing} no longer available (upload the files again)` : ""));
+  }));
+  function openVersion(song, file) {
+    const url = `/archivio/${encodeURIComponent(song)}/${encodeURIComponent(file)}`;
+    if (window.parent !== window) toPlayer({ dk: "open", url });
+    else location.href = "/player?src=" + encodeURIComponent(url);
+  }
+
+  // ------------------------------------------------------------ col piano roll
+  $("close").addEventListener("click", () => toPlayer({ dk: "close" }));
+  window.addEventListener("keydown", e => { if (e.key === "Escape") toPlayer({ dk: "close" }); });
+  if (window.parent === window) $("close").hidden = true;
+  window.addEventListener("message", e => {
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.data.dk === "shown") { loadJobs(); if (!src && matchMedia("(pointer: fine)").matches) setTimeout(() => $("url").focus({ preventScroll: true }), 50); }
+  });
+  loadOptions().catch(() => {});
+  loadJobs();
+  toPlayer({ dk: "ready" });
+})();
+</script>
+</body>
+</html>

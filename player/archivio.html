@@ -1,0 +1,957 @@
+<!doctype html>
+<!-- Dusty Keys · Copyright © 2026 l4zz4r0. License: GNU AGPL v3 or later (see LICENSE).
+     Archivio dei MIDI: il cassetto del piano roll (elenco di album, brani e versioni). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Dusty Keys · Archive</title>
+<link rel="icon" href="/dk-assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/dk-assets/dk-tokens.css">
+<style>
+  /* L'Archivio è il cassetto del piano roll: testata (ricerca, viste), poi l'elenco di artisti,
+     album, brani e versioni. Colori e caratteri comuni: /dk-assets/dk-tokens.css.
+     Ruoli dei colori: ottone = attivo o in ascolto, crema = titoli, marrone chiaro = secondario,
+     rosso = elimina. */
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 var(--ui); }
+  [hidden] { display: none !important; }
+  .app { display: flex; flex-direction: column; height: 100%; }
+  aside { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+
+  /* ---- pulsanti e campi: almeno 40 px, l'Archivio si usa anche col dito */
+  button { font: 600 13.5px var(--ui); color: var(--fg); background: var(--raised); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 10px; min-height: 40px; min-width: 40px; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--muted); }
+  button:focus-visible, input:focus-visible, .ver:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+  button.danger.armed { background: var(--oxblood); border-color: var(--oxblood); color: var(--on-bad); }
+  input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+
+  /* ---- testata */
+  .head { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); display: grid; gap: 10px; }
+  .head button, .head input[type=search] { min-height: 44px; }
+  .title { display: flex; align-items: baseline; gap: 10px; }
+  .title b { font: italic 700 22px var(--display); }
+  .count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; margin-left: auto; }
+  #close { margin-left: 8px; background: transparent; border-color: transparent; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; }   /* va a capo solo se proprio non ci sta */
+  input[type=search] { flex: 1; min-width: 0; font: 14px var(--ui); color: var(--fg); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
+  /* viste (Album, Brani, Preferiti) e filtro (Più versioni): icona con la parola sotto */
+  .view { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .view button { display: grid; justify-items: center; gap: 1px; min-width: 62px; padding: 5px 8px 4px;
+    border: 0; border-radius: 0; background: transparent; color: var(--muted); font: 500 10.5px var(--ui); }
+  .view button svg { width: 19px; height: 19px; }
+  .view button[aria-pressed=true] { background: var(--accent); color: var(--ink); font-weight: 600; }
+  .view.filter { margin-left: auto; }
+
+  /* ---- elenco */
+  .list { overflow: auto; min-height: 0; padding: 6px 0 16px; }
+  .note { padding: 18px 16px; color: var(--muted); }
+  .more-rows { height: 1px; }   /* segnaposto: avvicinandosi compaiono le righe successive */
+  .artist-h { font: 700 20px/1.2 var(--display); color: var(--accent); padding: 20px 16px 6px; }
+  .artist-h.single { color: var(--muted); font-size: 17px; }   /* "Brani singoli" */
+
+  /* ---- album: il titolo dell'album aperto resta fermo in cima mentre scorri i suoi brani */
+  .album { border-bottom: 1px solid var(--line); }
+  .album > summary { list-style: none; cursor: pointer; display: flex; gap: 8px; align-items: center;
+    padding: 12px 8px 12px 14px; min-height: 30px; background: rgba(236, 226, 204, .035); }
+  .album > summary::-webkit-details-marker { display: none; }
+  .album > summary:hover { background: rgba(236, 226, 204, .03); }
+  .album[open] > summary { position: sticky; top: -6px; z-index: 3; background: var(--lift);
+    border-bottom: 1px solid var(--line); box-shadow: 0 4px 10px rgba(0,0,0,.25); }
+  .album-name { flex: 1; min-width: 0; display: flex; gap: 8px; align-items: baseline; font: 600 15px/1.3 var(--ui); }
+  .album-name::before { content: "▸"; color: var(--muted); font-size: 11px; transition: transform .15s; }
+  .album[open] .album-name::before { transform: rotate(90deg); color: var(--accent); }
+  .album-title { flex: 1 1 auto; min-width: 0; }   /* titolo e conteggio: un testo solo, che va a capo */
+  .album-count { margin-left: 4px; color: var(--muted); font-weight: 400; font-size: 12px; white-space: nowrap; }
+  .album > summary .more { margin-left: auto; flex: none; padding: 4px 8px; }
+  .album:not([open]) > summary .more { display: none; }
+  .songs-box { border-left: 2px solid rgba(212, 162, 76, .45); margin: 4px 0 8px 18px; }
+
+  /* ---- brano: aprirlo cambia solo lo sfondo, la riga resta dov'è */
+  .song { border-bottom: 1px solid var(--line); }
+  .album .song { border-bottom: 0; border-top: 1px solid rgba(58, 47, 37, .45); }
+  .song[open] { background: var(--raised); }
+  .song > summary { list-style: none; cursor: pointer; padding: 10px 16px; display: grid; gap: 4px;
+    grid-template-columns: 1fr auto; align-items: center; }
+  .album .song > summary { padding-left: 12px; }
+  .song > summary::-webkit-details-marker { display: none; }
+  .song > summary:hover { background: rgba(236, 226, 204, .03); }
+  .song[open] > summary { border-bottom: 1px solid var(--line); }
+  .song.playing > summary { background: rgba(212, 162, 76, .13); box-shadow: inset 3px 0 0 var(--accent); }
+  .song-name, .song-sub, .song-rec, .song-meta { grid-column: 1; }
+  .row-acts { grid-column: 2; grid-row: 1 / span 4; display: flex; align-items: center; }
+  .song-name { font-weight: 500; display: flex; gap: 8px; align-items: baseline; }
+  /* a sinistra solo il ▶ dei brani a versione unica (= si apre e suona nel piano roll); lo spazio
+     resta anche negli altri, così i titoli stanno in colonna. Aprire la scheda è la ⌄ a destra. */
+  .song-name::before { content: ""; flex: none; width: 9px; color: var(--accent); font-size: 10px; }
+  .song.one .song-name::before { content: "▶"; }
+  .song.playing .song-name { color: var(--accent); font-weight: 600; }
+  .trk { font: 400 12px var(--mono); color: var(--muted); min-width: 1.6em; opacity: .8; }
+  /* le righe sotto il titolo, allineate al titolo */
+  .song-sub, .song-rec, .song-meta { color: var(--muted); font-size: 12px; }
+  .song-sub, .song-meta { padding-left: 17px; }
+  .song-rec { font-style: italic; margin-top: 1px; }
+  .song-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .chip { font: 600 11px var(--ui); padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--fg); }
+  .chip.aria { border-color: #8a6a2c; } .chip.bytedance { border-color: #5f7c83; }
+  .chip.transkun { border-color: #6c5a7a; }
+  .trchip { color: var(--accent); font-size: 11.5px; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
+  .qchip { font: 600 10.5px var(--ui); padding: 1px 7px; border-radius: 999px; border: 1px dashed var(--accent); color: var(--accent); }
+  .qchip.fail { border-color: var(--oxblood); color: var(--bad); border-style: solid; }
+  a.ver-src { color: var(--muted); font-weight: 400; font-size: 12px; text-decoration: underline;
+    text-decoration-color: rgba(156, 143, 120, .4); text-underline-offset: 2px; }
+  a.ver-src:hover { color: var(--accent); }
+
+  /* ---- pulsanti discreti sulle righe: ♥ preferito, ⌄ apre la scheda, ⋯ menu dell'album, ★ versione preferita */
+  button.fav, button.chev, button.more { min-width: 40px; min-height: 36px; padding: 0 8px; background: transparent;
+    border-color: transparent; color: rgba(156, 143, 120, .75); line-height: 1; }
+  button.fav { font-size: 19px; }
+  button.more { font-size: 20px; letter-spacing: 1px; }
+  button.fav:hover, button.more:hover { color: var(--fg); border-color: var(--line); }
+  button.fav.on { color: var(--accent); }
+  button.chev svg { width: 20px; height: 20px; display: block; transition: transform .15s; }
+  .song[open] button.chev svg { transform: rotate(180deg); }
+  .song > summary:hover button.chev, button.chev:hover { color: var(--fg); }
+  button.star { min-width: 32px; min-height: 32px; padding: 0 6px; border: 0; background: transparent; color: var(--muted);
+    font-size: 18px; line-height: 1; }
+  button.star.on { color: var(--accent); }
+
+  /* ---- versioni */
+  .versions { display: grid; gap: 2px; padding: 6px 8px 4px; }
+  .ver { display: grid; grid-template-columns: auto 1fr auto; gap: 0 8px; align-items: center; padding: 8px 6px;
+    border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+  .ver:hover { background: rgba(236, 226, 204, .04); }
+  .ver.selected { background: var(--chosen); border-color: rgba(212, 162, 76, .5); }
+  .ver .star { grid-row: 1 / span 2; align-self: start; }
+  .ver-label { grid-column: 2; font-weight: 600; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+  .ver.selected .ver-label::after { content: "▶ now playing"; color: var(--accent); font: 600 11px var(--ui); margin-left: 6px; }
+  .ver-kind { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .ver-dur { grid-column: 3; grid-row: 1; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12.5px; }
+  .ver-info { grid-column: 2; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .ver-note { grid-column: 2 / -1; font-size: 12.5px; font-style: italic; color: var(--soft); }
+  .ver-acts { grid-column: 2 / -1; display: flex; gap: 4px; justify-self: end; margin: 2px -4px -6px 0; }
+
+  /* ---- azioni a icone: del brano (con la parola sotto) e della versione (solo icona) */
+  .icons { display: flex; gap: 2px; padding: 4px 6px 8px; border-top: 1px solid var(--line); margin: 0 8px; }
+  .icons .gap { flex: 1; }
+  button.ico { display: grid; justify-items: center; gap: 2px; min-width: 52px; min-height: 48px; padding: 6px 4px 4px;
+    background: transparent; border-color: transparent; color: var(--fg); font: 500 10.5px var(--ui); }
+  button.ico svg { width: 20px; height: 20px; }
+  button.ico span { color: var(--muted); }
+  button.ico:hover { border-color: var(--line); }
+  button.ico:disabled { opacity: .35; }
+  button.ico.danger, button.ico.danger span { color: var(--bad); }
+  button.ico.danger.armed { background: var(--oxblood); border-color: var(--oxblood); }
+  button.ico.danger.armed, button.ico.danger.armed span { color: var(--on-bad); }
+  .ver-acts button.ico { min-width: 34px; min-height: 34px; padding: 0; place-items: center; color: var(--muted); }
+  .ver-acts button.ico svg { width: 17px; height: 17px; }
+  .ver-acts button.ico.danger.armed { min-width: 0; padding: 0 8px; font: 600 11.5px var(--ui); }
+
+  /* ---- menu ⋯ dell'album */
+  .menu { position: fixed; z-index: 50; min-width: 210px; background: var(--panel); border: 1px solid var(--muted); border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 6px; display: grid; gap: 2px; }
+  .menu button, .menu a { display: block; text-align: left; width: 100%; min-height: 44px; background: transparent; border: 0;
+    border-radius: 6px; padding: 0 12px; font: 500 15px var(--ui); color: var(--fg); text-decoration: none; line-height: 44px; }
+  .menu button:hover, .menu a:hover { background: var(--raised); }
+  .menu .sep { height: 1px; background: var(--line); margin: 4px 6px; }
+  .menu .danger { color: var(--bad); }
+  .menu .danger.armed { background: var(--oxblood); color: var(--on-bad); }
+
+  /* ---- moduli nella scheda del brano (Dati, Ritrascrivi): allineati alle versioni e alla fila delle azioni */
+  .meta-form, .re-form { display: grid; margin: 0 8px; padding: 10px 6px 8px; border-top: 1px solid var(--line); }
+  .meta-form { grid-template-columns: 1fr 72px; gap: 6px; }
+  .meta-form label { display: grid; gap: 2px; font-size: 11.5px; color: var(--muted); }
+  .meta-form label.wide { grid-column: 1 / -1; }
+  .meta-form input { font: 13px var(--ui); color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 5px; padding: 5px 7px; min-width: 0; width: 100%; }
+  .re-form { gap: 8px; }
+  .re-form fieldset { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px 8px; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .re-form legend { font-size: 11.5px; color: var(--muted); padding: 0 4px; }
+  .re-form label { display: flex; gap: 5px; align-items: center; font-size: 13px; cursor: pointer; }
+  .re-form label.off { opacity: .45; cursor: default; }
+  .re-form input[type=url] { flex: 1 1 100%; font: 14px var(--ui); color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 10px; min-height: 40px; }
+  .meta-form .row { grid-column: 1 / -1; }
+  .meta-form .row, .re-form .row { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+  .re-form .row { flex-wrap: wrap; }
+  .hint { margin-right: auto; color: var(--muted); font-size: 11.5px; }
+
+  /* ---- finestra della nota (stesso stile della domanda "Fine" del piano roll) */
+  dialog { width: min(440px, calc(100% - 32px)); background: var(--panel); color: var(--fg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 18px 20px; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
+  dialog input { font: 15px var(--ui); color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 6px; padding: 0 10px; min-height: 44px; }
+  .dlg-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+  .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--raised);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font-size: 13px; }
+
+  /* telefono in orizzontale (schermo basso): testata compatta, più spazio per l'elenco */
+  @media (max-height: 520px) {
+    .head { padding: 8px 12px 8px; gap: 6px; }
+    .title b { font-size: 18px; }
+    .head button, .head input[type=search] { min-height: 36px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .album-name::before, button.chev svg { transition: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="head">
+      <div class="title"><b>Archive</b><span class="count" id="count"></span><button id="close" aria-label="Close the Archive" title="Close (Esc)">✕</button></div>
+      <div class="tools">
+        <input id="q" type="search" placeholder="Search songs, artists or albums" aria-label="Search songs, artists or albums" autocomplete="off">
+        <button id="reload" title="Refresh the list">Refresh</button>
+      </div>
+      <div class="tools">
+        <div class="view" role="group" aria-label="View">
+          <button id="v-album" aria-pressed="true" title="By artist and album"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="13" r="7"/><circle cx="10" cy="13" r="2"/><path d="M14 4.5A8 8 0 0 1 21 13"/></svg><span>Albums</span></button>
+          <button id="v-all" aria-pressed="false" title="All songs, newest first"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Songs</span></button>
+          <button id="v-fav" aria-pressed="false" title="Your favorite songs: the ones you are studying"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Favorites</span></button>
+        </div>
+        <div class="view filter"><button id="f-multi" aria-pressed="false" title="Filter: only songs transcribed more than once"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg><span>2+ versions</span></button></div>
+      </div>
+    </div>
+    <div class="list" id="list"></div>
+  </aside>
+</div>
+<div class="toast" id="toast" hidden></div>
+<dialog id="dlgNote">
+  <form method="dialog">
+    <label>Note for this version
+      <input id="noteText" maxlength="200" autocomplete="off" placeholder="for example: better transfer"></label>
+    <div class="dlg-acts">
+      <button type="button" id="noteCancel">Cancel</button>
+      <button value="save" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+<datalist id="dl-artists"></datalist>
+<datalist id="dl-albums"></datalist>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const ENGINE = { aria: "aria", bytedance: "bytedance", transkun: "transkun" };
+  // un solo brano e un solo album aperti alla volta; aprendo il cassetto e con Aggiorna resta aperto solo il brano in ascolto
+  let songs = [], current = null, openSong = null, openAlbum = null, editing = null, reproc = null;
+  let options = null, queue = {}, reprocMode = "same";   // opzioni dei motori; stato in coda delle ritrascrizioni per brano
+  let view = "album", onlyMulti = false;
+  try { onlyMulti = localStorage.getItem("dk-archive-multi") === "1"; } catch (e) {}
+  try { const v = localStorage.getItem("dk-archive-view"); view = v === "all" || v === "fav" ? v : "album"; } catch (e) {}
+
+  // ------------------------------------------------------------ dati
+  async function load(reset) {
+    if (reset === true) { openSong = null; openAlbum = null; editing = null; reproc = null; }
+    try {
+      const r = await fetch("/api/archivio", { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status);
+      songs = await r.json();
+    } catch (e) { toast("Can't read the archive"); return; }
+    waiting = null;
+    if (reset === true && revealPlaying()) return;
+    render();
+  }
+  // Aggiornamenti che arrivano da fuori (coda, piano roll): se stai compilando un modulo, scrivendo
+  // una nota o hai il menu ⋯ aperto aspettano che tu abbia finito, così non perdi quello che scrivi.
+  let waiting = null;   // null | "render" | "load"
+  const busy = () => !!(editing || reproc || menuEl || $("dlgNote").open);
+  function refresh(kind) {
+    if (busy()) { if (waiting !== "load") waiting = kind; return; }
+    return kind === "load" ? load() : render();
+  }
+  // il brano aperto nel piano roll: album e brano si aprono da soli nell'elenco, con la
+  // versione evidenziata (il piano roll comunica quale sta suonando con il messaggio "playing")
+  function playingVersion() {
+    const ref = current;
+    if (!ref) return null;
+    const s = songs.find(x => x.song === ref.song);
+    const v = s && s.versions.find(x => x.file === ref.file);
+    return v ? { s, v } : null;
+  }
+  function revealPlaying() {
+    const p = playingVersion();
+    if (!p) return false;
+    const { s } = p;
+    if (s.versions.length > 1) openSong = s.song;   // una versione sola: basta la riga del brano
+    openAlbum = s.album ? albumKey(s) : null;
+    render();
+    // il brano si deve vedere dal titolo alla versione in ascolto, sotto il titolo fisso del suo
+    // album; se si vede già resta dov'è (per esempio dopo un tocco sulla sua riga)
+    const list = $("list"), row = list.querySelector(".song.playing");
+    if (row) {
+      const head = row.closest(".album") && row.closest(".album").querySelector(":scope > summary");
+      const top = list.getBoundingClientRect().top + (head ? head.offsetHeight : 0);
+      const last = row.querySelector(".ver.selected") || row.querySelector("summary");
+      if (row.getBoundingClientRect().top < top || last.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom)
+        list.scrollTop += row.getBoundingClientRect().top - top;
+    }
+    return true;
+  }
+  // richieste che cambiano l'archivio: ogni errore diventa un messaggio leggibile
+  // (se la richiesta non arriva al PC il browser dice solo "Load failed" o "Failed to fetch")
+  async function send(url, method, body, failText) {
+    let r;
+    try {
+      r = await fetch(url, body === undefined ? { method }
+        : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    } catch (e) { throw new Error("The computer did not respond: try again"); }
+    if (!r.ok) { let m = failText; try { m = (await r.json()).detail || m; } catch (e) {} throw new Error(m); }
+    return r;
+  }
+  const saveMeta = (song, meta) => send(`/api/archivio/${encodeURIComponent(song)}`, "PATCH", meta, "Could not save the change");
+  const saveVersion = (song, file, meta) =>
+    send(`/api/archivio/${encodeURIComponent(song)}/${encodeURIComponent(file)}`, "PATCH", meta, "Could not save the change");
+  const remove = url => send(url, "DELETE", undefined, "Could not delete");
+
+  // ------------------------------------------------------------ formattazione
+  const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const CLEAN = { leggera: "light", media: "medium", forte: "strong" };   // valori salvati in info.json
+  function fmtDate(iso) {
+    const d = new Date(iso); if (isNaN(d)) return "";
+    return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()} · ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+  const fmtDay = iso => { const d = new Date(iso); return isNaN(d) ? "" : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
+  const fmtDur = s => { if (s == null) return ""; s = Math.round(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  const byName = new Intl.Collator("en", { numeric: true }).compare;   // "Vol. 2" prima di "Vol. 10"
+  function prepText(v) {
+    const p = [];
+    if (v.clean && v.clean !== "nessuna") p.push(`${CLEAN[v.clean] || v.clean} cleanup`);
+    if (v.cents != null && Math.abs(v.cents) >= 5) p.push(`pitch ${v.cents > 0 ? "+" : ""}${Math.round(v.cents)} c`);
+    if (v.attack != null) p.push(`start ${v.attack > 0 ? "+" : ""}${Math.round(v.attack)} c`);
+    if (v.separation === "voce") p.push("no vocals");
+    if (v.separation === "voce_fiati") p.push("no vocals or horns");   // versioni della 0.14
+    if (v.separation === "voce_roformer") p.push("no vocals (RoFormer)");
+    if (v.merged) p.push(`${v.merged} split notes joined`);
+    if (v.trimmed) p.push(`${v.trimmed} notes shortened`);
+    if (v.separation === "piano") p.push("piano isolated");
+    if (v.edited) p.push(`edited by hand on ${fmtDay(v.edited)}`);
+    return p.join(" · ");
+  }
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const fileUrl = (song, file) => `/archivio/${encodeURIComponent(song)}/${encodeURIComponent(file)}`;
+
+  // ------------------------------------------------------------ elenco
+  const albumKey = s => s.artist + "\u0000" + s.album;
+  // "Jelly Roll Morton - The Pearls" dentro l'album di Jelly Roll Morton diventa "The Pearls"
+  function shortTitle(s) {
+    const m = s.title.split(/\s+[-–—]\s+/);
+    return s.artist && m.length > 1 && norm(m[0]) === norm(s.artist) ? m.slice(1).join(" - ") : s.title;
+  }
+  // Elenchi lunghi (vista Brani, Preferiti, brani singoli): le righe si costruiscono a blocchi,
+  // man mano che ci si avvicina scorrendo. Con un migliaio di brani ogni tocco resta immediato.
+  const CHUNK = 80, EXPAND_MAX = 100, later = new WeakMap();
+  const near = new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting) { near.unobserve(e.target); later.get(e.target)(); }
+  }, { root: $("list"), rootMargin: "600px 0px" });
+  function appendSongs(parent, items, from = 0) {
+    // il primo blocco arriva fino al brano in ascolto, così l'elenco può mostrarlo
+    const at = from || !current ? -1 : items.findIndex(s => s.song === current.song);
+    const to = Math.max(from + CHUNK, at + CHUNK / 2);
+    for (const s of items.slice(from, to)) parent.append(songEl(s, false));
+    if (to >= items.length) return;
+    const mark = el("div", "more-rows"); parent.append(mark);
+    later.set(mark, () => { mark.remove(); appendSongs(parent, items, to); });
+    near.observe(mark);
+  }
+
+  function render() {
+    closeMenu(); near.disconnect();
+    if (waiting === "render") waiting = null;
+    for (const b of ["album", "all", "fav"]) $("v-" + b).setAttribute("aria-pressed", String(view === b));
+    $("dl-artists").replaceChildren(...[...new Set(songs.map(s => s.artist).filter(Boolean))].sort().map(a => { const o = el("option"); o.value = a; return o; }));
+    $("dl-albums").replaceChildren(...[...new Set(songs.map(s => s.album).filter(Boolean))].sort().map(a => { const o = el("option"); o.value = a; return o; }));
+    const q = norm($("q").value.trim());
+    $("f-multi").setAttribute("aria-pressed", String(onlyMulti));
+    const shown = songs.filter(s => (!q || norm([s.title, s.artist, s.album, s.recording].join(" ")).includes(q))
+                                    && (!onlyMulti || s.versions.length > 1)
+                                    && (view !== "fav" || s.favorite));
+    const nMidi = songs.reduce((n, s) => n + s.versions.length, 0);
+    $("count").textContent = !songs.length ? "" : view === "fav"
+      ? `${shown.length} ${shown.length === 1 ? "favorite" : "favorites"}`
+      : q || onlyMulti
+      ? `${shown.length} of ${songs.length} songs`
+      : `${songs.length} ${songs.length === 1 ? "song" : "songs"} · ${nMidi} MIDI`;
+    const list = $("list"); list.replaceChildren();
+    if (!songs.length) {
+      list.append(el("div", "note", "No transcriptions yet. Every successful transcription is saved here automatically, with one version per engine."));
+      return;
+    }
+    if (!shown.length && view === "fav" && !q && !onlyMulti) {
+      list.append(el("div", "note", "No favorite songs yet. Tap ♡ on a song to add it: the songs you are studying are listed here, newest first."));
+      return;
+    }
+    if (!shown.length) {
+      list.append(el("div", "note", onlyMulti && !q
+        ? (view === "fav" ? "None of your favorites has more than one version."
+          : "No song has more than one version. To compare engines use Retranscribe on a song, or pick several engines in the Transcribe panel.")
+        : "No songs match your search" + (onlyMulti ? " among those with more than one version." : ".")));
+      return;
+    }
+    if (view === "all") { appendSongs(list, shown); return; }
+    if (view === "fav") { appendSongs(list, [...shown].sort((a, b) => b.favorite.localeCompare(a.favorite))); return; }   // dall'ultimo aggiunto
+
+    // per album: artista → album → brani in ordine di traccia; poi i brani singoli
+    const albums = new Map();
+    for (const s of shown) if (s.album) {
+      if (!albums.has(albumKey(s))) albums.set(albumKey(s), { artist: s.artist, album: s.album, songs: [] });
+      albums.get(albumKey(s)).songs.push(s);
+    }
+    const groups = [...albums.values()].sort((a, b) =>
+      (!a.artist) - (!b.artist) || byName(a.artist, b.artist) || byName(a.album, b.album));
+    // cercando, gli album si aprono da soli sui brani trovati; se i risultati sono tanti restano
+    // chiusi (ognuno col suo numero di brani trovati) e si apre quello che interessa
+    const expand = !!q && shown.length <= EXPAND_MAX;
+    let lastArtist = null;
+    for (const g of groups) {
+      if (g.artist !== lastArtist) { list.append(el("div", "artist-h", g.artist || "Unknown artist")); lastArtist = g.artist; }
+      g.songs.sort((a, b) => (a.track_number ?? 999) - (b.track_number ?? 999) || byName(a.title, b.title));
+      list.append(albumEl(g, expand));
+    }
+    const singles = shown.filter(s => !s.album);
+    if (singles.length) {
+      if (groups.length) list.append(el("div", "artist-h single", "Singles"));
+      appendSongs(list, singles);
+    }
+  }
+
+  // expand: album aperto sui risultati di una ricerca (allora più album restano aperti insieme)
+  function albumEl(g, expand) {
+    const key = albumKey(g);
+    const d = el("details", "album");
+    d.open = expand || openAlbum === key || g.songs.some(s => editing === s.song);
+    // i brani si costruiscono quando l'album si apre: con un migliaio di brani l'elenco resta leggero
+    const box = el("div", "songs-box");
+    const fill = () => { if (!box.firstChild) for (const s of g.songs) box.append(songEl(s, true)); };
+    if (d.open) fill();
+    const sum = el("summary");
+    sum.addEventListener("click", () => {
+      if (d.open) {   // si sta chiudendo
+        if (openAlbum === key) openAlbum = null;
+        if (g.songs.some(s => s.song === openSong)) openSong = null;
+        d.querySelectorAll(".song[open]").forEach(x => x.open = false);
+        return;
+      }
+      openAlbum = key; fill();
+      if (!expand) closeOthers(d, ".album");
+    });
+    const name = el("div", "album-name");
+    const atitle = el("span", "album-title", g.album);   // titolo e conteggio in un unico testo che va a capo
+    name.append(atitle);
+    const nMidi = g.songs.reduce((n, s) => n + s.versions.length, 0);
+    atitle.append(" ", el("span", "album-count", `${g.songs.length} ${g.songs.length === 1 ? "song" : "songs"}` + (nMidi !== g.songs.length ? ` · ${nMidi} MIDI` : "")));
+    const zipUrl = `/api/archivio-album?album=${encodeURIComponent(g.album)}&artist=${encodeURIComponent(g.artist)}`;
+    sum.append(name);
+    // tutto l'album, anche i brani nascosti dalla ricerca
+    const all = songs.filter(s => albumKey(s) === key);
+    const allMidi = all.reduce((n, s) => n + s.versions.length, 0);
+    const items = [{ text: "Download album (.zip)", href: zipUrl, title: "All the MIDI files of the album in a .zip file" }];
+    if (g.songs.some(s => s.preferred)) items.push({ text: "Download preferred (.zip)", href: zipUrl + "&preferite=1",
+      title: "One MIDI file per song: the preferred version (or the newest one if none is set)" });
+    items.push("-", { title: "Delete all the songs of the album, with all their versions",
+      danger: ["Delete album", `Delete ${all.length} ${all.length === 1 ? "song" : "songs"} (${allMidi} MIDI)?`, async () => {
+        await remove(zipUrl);
+        if (openAlbum === key) openAlbum = null;
+        toast(`Album deleted: ${g.album}`); load(); }] });
+    sum.append(moreButton(items, "Album actions"));   // visibile solo ad album aperto (CSS)
+    d.append(sum, box);
+    return d;
+  }
+
+  function songEl(s, inAlbum) {
+    const single = s.versions.length === 1, sv = s.versions[0];
+    const d = el("details", "song" + (single ? " one" : ""));
+    d.open = openSong === s.song || editing === s.song || reproc === s.song;
+    if (current && current.song === s.song) d.classList.add("playing");
+    // la scheda (versioni, moduli, azioni) si costruisce quando il brano si apre
+    let filled = false;
+    const fill = () => { if (!filled) { filled = true; d.append(...songBody(s)); } };
+    const toggle = () => {
+      if (d.open) { if (openSong === s.song) openSong = null; return; }
+      openSong = s.song; fill();
+      closeOthers(d, ".song");
+    };
+    const sum = el("summary");
+    // una versione sola: il tocco sulla riga la apre nel piano roll, la scheda si apre con ⌄
+    sum.addEventListener("click", single ? e => { e.preventDefault(); openVersion(s, sv); } : toggle);
+    const name = el("div", "song-name");
+    let sub = null;
+    if (inAlbum) {
+      name.append(el("span", "trk", s.track_number != null ? String(s.track_number).padStart(2, "0") : "–"), shortTitle(s));
+    } else {
+      name.append(s.title);
+      const where = [s.album, s.artist && !norm(s.title).startsWith(norm(s.artist)) ? s.artist : ""].filter(Boolean).join(" · ");
+      if (where) sub = el("div", "song-sub", where);   // album (e artista) su una riga sua, sotto il titolo
+    }
+    const q = queue[s.song];
+    if (q && (q.state === "attesa" || q.state === "corso")) name.append(el("span", "qchip", q.state === "corso" ? "retranscribing" : "queued"));
+    if (q && q.state === "fallito") { const c = el("span", "qchip fail", "retranscription failed"); c.title = q.msg || ""; name.append(c); }
+    sum.append(name);
+    if (sub) sum.append(sub);
+    if (s.recording) sum.append(el("div", "song-rec", s.recording));
+    const meta = el("div", "song-meta");
+    const engines = [...new Set(s.versions.map(v => v.engine).filter(Boolean))];
+    if (engines.length > 1) for (const e of engines) meta.append(el("span", "chip " + (ENGINE[e] || ""), s.versions.find(v => v.engine === e).label));
+    meta.append(el("span", null, single ? [fmtDur(sv.duration), fmtDay(s.updated)].filter(Boolean).join(" · ")
+                                        : `${s.versions.length} versions · ${fmtDay(s.updated)}`));
+    if (single && sv.transpose) meta.append(el("span", "trchip", `transposed ${sv.transpose > 0 ? "+" : ""}${sv.transpose}`));
+    // una sola registrazione: il link al video una volta, sulla riga del brano (con più fonti
+    // ogni versione ha la sua etichetta "fonte N")
+    const yt = s.sources === 1 && (s.versions.find(v => /^https?:/.test(v.source || "")) || {}).source;
+    if (yt) {
+      const a = el("a", "ver-src", "YouTube ↗"); a.href = yt; a.target = "_blank"; a.rel = "noopener";
+      a.title = "Open the video: " + yt;
+      a.addEventListener("click", e => e.stopPropagation());
+      meta.append(a);
+    }
+    sum.append(meta);
+    const rowActs = el("div", "row-acts");   // a destra della riga: ♥ preferito e ⌄ che apre la scheda
+    const fav = el("button", "fav" + (s.favorite ? " on" : ""), s.favorite ? "♥" : "♡");
+    fav.title = s.favorite ? "Remove from favorites" : "Add to favorites (the songs you are studying)";
+    fav.setAttribute("aria-label", fav.title); fav.setAttribute("aria-pressed", String(!!s.favorite));
+    fav.addEventListener("click", async e => {
+      e.preventDefault(); e.stopPropagation();
+      try {
+        await saveMeta(s.song, { favorite: !s.favorite });
+        toast(s.favorite ? "Removed from favorites" : "Added to favorites");
+        await load();
+      } catch (err) { toast(err.message); }
+    });
+    const chev = el("button", "chev"); chev.title = "Details and actions"; chev.setAttribute("aria-label", chev.title); chev.setAttribute("aria-expanded", String(d.open));
+    chev.innerHTML = svg('<path d="M6 9l6 6 6-6"/>', 2);
+    chev.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); toggle(); d.open = !d.open; });
+    d.addEventListener("toggle", () => chev.setAttribute("aria-expanded", String(d.open)));
+    rowActs.append(fav, chev);
+    sum.append(rowActs);
+    d.append(sum);
+    if (d.open) fill();
+    return d;
+  }
+
+  // il contenuto della scheda di un brano: versioni, eventuale modulo aperto, fila delle azioni
+  function songBody(s) {
+    const single = s.versions.length === 1, sv = s.versions[0];
+    const box = el("div", "versions");
+    for (const v of s.versions) box.append(versionEl(s, v));
+    const acts = el("div", "icons");
+    const fromYT = s.versions.some(v => /^https?:/.test(v.source || ""));
+    const openReproc = async (mode) => {
+      if (!options) { try { options = await (await fetch("/api/opzioni")).json(); } catch (err) { toast("Can't read the engine list"); return; } }
+      const same = reproc === s.song && reprocMode === mode;
+      reproc = same ? null : s.song; reprocMode = mode; editing = null; openSong = s.song; render();
+    };
+    if (single) acts.append(
+      iconButton("nota", sv.note ? "Edit the note" : "Add a note, for example “better transfer”", () => editVersionNote(s, sv), "Note"),
+      iconButton("scarica", "Download the MIDI file: " + sv.file, () => download(s, sv), "Download"));
+    const again = iconButton("ritrascrivi", fromYT ? "Transcribe the same recording again, with other engines or options"
+      : "It comes from an audio file, which is not kept: use “New source” with a YouTube link", () => openReproc("same"), "Retranscribe");
+    again.disabled = !fromYT;
+    acts.append(again,
+      iconButton("fonte", "Transcribe another recording of the same song (for example a better transfer of the same 78): the new version is added to this song", () => openReproc("new"), "New source"),
+      iconButton("dati", "Edit title, artist, album, track number and recording details",
+        () => { editing = editing === s.song ? null : s.song; reproc = null; openSong = s.song; render(); }, "Details"),
+      el("span", "gap"),
+      iconDelete(single ? "Delete the song" : `Delete all ${s.versions.length} versions of the song`, "Delete", single ? "Delete?" : `Delete ${s.versions.length}?`, async () => {
+        await remove(`/api/archivio/${encodeURIComponent(s.song)}`);
+        if (current && current.song === s.song) current = null;
+        toast(`Deleted: ${s.title}`); load(); }));
+    const body = [box];
+    if (editing === s.song) body.push(metaForm(s));
+    if (reproc === s.song) body.push(reprocForm(s));
+    body.push(acts);
+    return body;
+  }
+
+  // la nota di una versione si scrive in una finestra dell'app; vuota = nessuna nota
+  function askNote(text) {
+    const d = $("dlgNote"), input = $("noteText");
+    return new Promise(done => {
+      d.addEventListener("close", () => done(d.returnValue === "save" ? input.value : null), { once: true });
+      input.value = text; d.returnValue = ""; d.showModal(); input.select();
+    });
+  }
+  $("noteCancel").addEventListener("click", () => $("dlgNote").close());
+  async function editVersionNote(s, v) {
+    const text = await askNote(v.note || "");
+    if (text === null) return;
+    try { await saveVersion(s.song, v.file, { note: text }); await load(); } catch (err) { toast(err.message); }
+  }
+  function download(s, v) {
+    const a = el("a"); a.href = fileUrl(s.song, v.file); a.download = v.file; a.click();
+  }
+
+  function versionEl(s, v) {
+    const row = el("div", "ver"); row.tabIndex = 0; row.setAttribute("role", "button");
+    if (current && current.song === s.song && current.file === v.file) row.classList.add("selected");
+    // versione preferita: la prima del brano e quella dello zip "Preferite" dell'album
+    const isPref = s.preferred === v.file;
+    const star = el("button", "star" + (isPref ? " on" : ""), isPref ? "★" : "☆");
+    star.title = isPref ? "Preferred version (click to unset)" : "Mark as the preferred version";
+    star.setAttribute("aria-label", star.title); star.setAttribute("aria-pressed", String(isPref));
+    star.addEventListener("click", async e => {
+      e.stopPropagation();
+      try { await saveVersion(s.song, v.file, { preferred: !isPref }); toast(isPref ? "No longer preferred" : "Marked as preferred"); await load(); }
+      catch (err) { toast(err.message); }
+    });
+    const label = el("div", "ver-label");
+    label.append(v.label);
+    const nth = v.file.match(/_(\d+)\.mid$/);   // seconda, terza… trascrizione con lo stesso motore
+    if (nth) label.append(el("span", "ver-kind", "#" + nth[1]));
+    if (v.transpose) {   // trasposizione ricordata nel piano roll per questa versione
+      const t = el("span", "trchip", `transposed ${v.transpose > 0 ? "+" : ""}${v.transpose}`);
+      t.title = "Transposition remembered by the piano roll for this version: the MIDI file stays as it was"; label.append(t);
+    }
+    // da quale registrazione viene, quando il brano ne ha più di una
+    if (s.sources > 1 && v.source_n) {
+      const src = el("a", "ver-src", `source ${v.source_n}`);
+      src.href = v.source; src.target = "_blank"; src.rel = "noopener"; src.title = "Open the recording: " + v.source;
+      src.addEventListener("click", e => e.stopPropagation());
+      label.append(src);
+    }
+    const bits = [fmtDate(v.date), v.notes != null ? `${v.notes} notes` : "", prepText(v)].filter(Boolean);
+    const info = el("div", "ver-info", bits.join(" · "));
+    const dur = el("div", "ver-dur", fmtDur(v.duration));
+    row.append(star, label, dur, info);
+    let acts = null;
+    if (s.versions.length > 1) {   // con una versione sola nota e scarica stanno nella riga del brano
+      acts = el("div", "ver-acts");
+      acts.append(iconButton("nota", v.note ? "Edit the note" : "Add a note", () => editVersionNote(s, v)),
+        iconButton("scarica", "Download the MIDI file: " + v.file, () => download(s, v)),
+        iconDelete("Delete this version", null, "Delete?", async () => {
+          await remove(`/api/archivio/${encodeURIComponent(s.song)}/${encodeURIComponent(v.file)}`);
+          if (current && current.song === s.song && current.file === v.file) current = null;
+          toast("Version deleted"); load(); }));
+    }
+    if (v.note) row.append(el("div", "ver-note", v.note));
+    if (acts) row.append(acts);
+    const open = () => openVersion(s, v);
+    row.addEventListener("click", open);
+    row.addEventListener("keydown", e => { if (e.target === row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } });
+    return row;
+  }
+
+  // menu ⋯ dell'album: voci {text, href} (link), "-" (separatore) o {danger: [testo, conferma, azione]}
+  let menuEl = null, menuOwner = null;   // il menu aperto e il pulsante ⋯ che l'ha aperto
+  function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; menuOwner = null; } }
+  // un clic fuori chiude il menu; sul suo stesso ⋯ ci pensa il pulsante (che lo chiude e basta)
+  document.addEventListener("click", e => {
+    if (menuEl && !menuEl.contains(e.target) && !(menuOwner && menuOwner.contains(e.target))) closeMenu();
+  }, true);
+  $("list").addEventListener("scroll", closeMenu, { passive: true });
+  function moreButton(items, label) {
+    const b = el("button", "more", "⋯"); b.setAttribute("aria-label", label); b.title = label;
+    b.addEventListener("click", e => {
+      e.preventDefault(); e.stopPropagation();
+      if (menuEl) { const same = menuOwner === b; closeMenu(); if (same) return; }   // stesso ⋯: chiude
+      menuEl = el("div", "menu"); menuOwner = b;
+      for (const it of items) {
+        if (it === "-") { menuEl.append(el("div", "sep")); continue; }
+        if (it.danger) { const c = confirmButton(it.danger[0], it.danger[1], it.danger[2]); if (it.title) c.title = it.title; menuEl.append(c); continue; }
+        const a = el("a", null, it.text); a.href = it.href; if (it.title) a.title = it.title;
+        a.addEventListener("click", closeMenu); menuEl.append(a);
+      }
+      document.body.append(menuEl);
+      const r = b.getBoundingClientRect(), m = menuEl.getBoundingClientRect();
+      menuEl.style.left = Math.max(8, Math.min(innerWidth - m.width - 8, r.right - m.width)) + "px";
+      menuEl.style.top = (r.bottom + m.height + 8 < innerHeight ? r.bottom + 4 : Math.max(8, r.top - m.height - 4)) + "px";
+    });
+    return b;
+  }
+
+  // chiude gli altri brani (o album) aperti, senza ridisegnare l'elenco
+  // Chiudendo un album (o brano) aperto più in alto la lista si accorcia sopra quello appena
+  // toccato: senza correzione si finiva dentro il nuovo album, verso la fine dei suoi brani.
+  // Qui il titolo toccato resta nello stesso punto dello schermo (0.31.17).
+  function closeOthers(keep, selector) {
+    // si misura il contenitore e non il titolo: il titolo dell'album aperto è "fermo in cima"
+    // (sticky) e la sua posizione sullo schermo non dice dove sta davvero nella lista
+    const list = $("list"), before = keep.getBoundingClientRect().top;
+    requestAnimationFrame(() => {   // dopo la chiusura dell'altro e l'apertura del nuovo
+      const shift = keep.getBoundingClientRect().top - before;
+      if (Math.abs(shift) > 1) list.scrollTop += shift;
+    });
+    for (const x of $("list").querySelectorAll(selector + "[open]")) {
+      if (x === keep) continue;
+      x.open = false;
+      // un album che si chiude chiude anche il suo brano aperto
+      for (const inner of x.querySelectorAll(".song[open]")) { inner.open = false; openSong = null; }
+    }
+    if (selector === ".song" && editing && editing !== openSong) { editing = null; $("list").querySelectorAll(".meta-form").forEach(f => f.remove()); }
+    if (selector === ".song" && reproc && reproc !== openSong) { reproc = null; $("list").querySelectorAll(".re-form").forEach(f => f.remove()); }
+  }
+
+  function metaForm(s) {
+    const f = el("form", "meta-form");
+    const field = (label, value, list, attrs = {}, wide = false) => {
+      const l = el("label", wide ? "wide" : null, label); const i = el("input"); i.value = value ?? "";
+      if (list) i.setAttribute("list", list);
+      Object.assign(i, attrs); l.append(i); f.append(l); return i;
+    };
+    const title = field("Title", s.title, null, { required: true, maxLength: 200 }, true);
+    const artist = field("Artist", s.artist, "dl-artists", {}, true);
+    const album = field("Album", s.album, "dl-albums");
+    const trk = field("Track", s.track_number, null, { type: "number", min: 1, max: 999, inputMode: "numeric" });
+    const rec = field("Recording (label, matrix, place and date)", s.recording, null,
+                      { maxLength: 300, placeholder: "e.g. Gennett 6993 · mx. 15668 · Richmond, Ind., 11 Oct 1929" }, true);
+    const row = el("div", "row");
+    row.append(el("span", "hint", "No album = single"));
+    const cancel = el("button", null, "Cancel"); cancel.type = "button";
+    cancel.addEventListener("click", () => { editing = null; render(); });
+    const ok = el("button", "primary", "Save"); ok.type = "submit";
+    row.append(cancel, ok); f.append(row);
+    f.addEventListener("submit", async e => {
+      e.preventDefault(); ok.disabled = true;
+      try {
+        await saveMeta(s.song, { title: title.value, artist: artist.value, album: album.value, track_number: trk.value, recording: rec.value });
+        editing = null;
+        openAlbum = album.value.trim() ? artist.value.trim().replace(/\s+/g, " ") + "\u0000" + album.value.trim().replace(/\s+/g, " ") : null;
+        openSong = s.song;
+        toast("Saved"); await load();
+      } catch (err) { toast(err.message); ok.disabled = false; }
+    });
+    setTimeout(() => { f.scrollIntoView({ block: "nearest" }); title.focus(); }, 0);
+    return f;
+  }
+
+  // modulo «Ritrascrivi»: il brano torna in coda da YouTube con altri motori o opzioni,
+  // e le nuove versioni si aggiungono a questo brano
+  function reprocForm(s) {
+    const f = el("form", "re-form");
+    // da quale registrazione: una delle fonti già usate, oppure un link nuovo
+    const srcSet = el("fieldset"); srcSet.append(el("legend", null, reprocMode === "new" ? "New source" : "Recording"));
+    const srcUrls = [...new Set(s.versions.slice().sort((a, b) => (a.source_n || 99) - (b.source_n || 99)).map(v => v.source).filter(x => /^https?:/.test(x || "")))];
+    const link = el("input"); link.type = "url"; link.placeholder = "YouTube link to another recording of the same song";
+    link.setAttribute("aria-label", "YouTube link to the other recording");
+    let srcRadios = [];
+    if (reprocMode === "new") {
+      srcSet.append(link);
+      srcSet.append(el("span", "hint", "For example a better transfer of the same 78. The new version is added to this song, in the same album."));
+      setTimeout(() => link.focus(), 0);
+    } else if (srcUrls.length > 1) {
+      srcRadios = srcUrls.map((u, i) => {
+        const l = el("label"); const r = el("input"); r.type = "radio"; r.name = "src-" + s.song; r.value = String(i + 1);
+        r.checked = i === srcUrls.length - 1; l.title = u; l.append(r, `source ${i + 1}`); srcSet.append(l); return r;
+      });
+    }
+    const eng = el("fieldset"); eng.append(el("legend", null, "Engines"));
+    const boxes = [];
+    for (const e of options.engines) {
+      const l = el("label", e.ready ? null : "off"); const c = el("input"); c.type = "checkbox"; c.value = e.id;
+      c.disabled = !e.ready; l.title = e.ready ? "" : "Not installed: install it from the start menu (./start.sh)";
+      c.checked = e.ready && e.id === options.default_model;   // di serie Aria-AMT, mai l'ultimo usato
+      l.append(c, e.label); eng.append(l); boxes.push(c);
+    }
+    const sep = el("fieldset"); sep.append(el("legend", null, "Separation"));
+    for (const o of options.separations) {
+      const l = el("label", o.ready ? null : "off"); const r = el("input");
+      r.type = "radio"; r.name = "sep-" + s.song; r.value = o.value; r.checked = o.value === (options.default_separation || "nessuna");
+      r.disabled = !o.ready; if (!o.ready) l.title = `${o.engine} is not installed: install it from the start menu (./start.sh)`;
+      l.append(r, o.label); sep.append(l);
+    }
+    // stesse opzioni, stessi nomi e stesso ordine del pannello Trascrivi
+    const prep = el("fieldset"); prep.append(el("legend", null, "Audio cleanup"));
+    const cleanVal = "nessuna";   // opzioni di serie, uguali a quelle del pannello Trascrivi
+    for (const o of options.clean) {
+      const l = el("label"); const r = el("input"); r.type = "radio"; r.name = "clean-" + s.song; r.value = o.value;
+      r.checked = o.value === cleanVal; l.append(r, o.label); prep.append(l);
+    }
+    const clean = { get value() { return (f.querySelector(`input[name="clean-${s.song}"]:checked`) || {}).value || "nessuna"; } };
+    const notes = el("fieldset", "plain");
+    const tl = el("label"); const tune = el("input"); tune.type = "checkbox"; tune.checked = true; tl.append(tune, "Correct the pitch");
+    const ml = el("label"); const merge = el("input"); merge.type = "checkbox"; merge.checked = false; ml.append(merge, "Join split notes");
+    const trl = el("label"); const trim = el("input"); trim.type = "checkbox"; trim.checked = false; trl.append(trim, "Shorten notes that have already faded");
+    notes.append(tl, ml, trl);
+    const row = el("div", "row");
+    row.append(el("span", "hint", "It goes to the queue; new versions are added to this song."));
+    const cancel = el("button", null, "Cancel"); cancel.type = "button";
+    cancel.addEventListener("click", () => { reproc = null; render(); });
+    const ok = el("button", "primary", "Add to queue"); ok.type = "submit";
+    row.append(cancel, ok);
+    if (reprocMode === "new" || srcRadios.length) f.append(srcSet);
+    f.append(eng, prep, notes, sep, row);
+    setTimeout(() => f.scrollIntoView({ block: "nearest" }), 0);
+    f.addEventListener("submit", async e => {
+      e.preventDefault();
+      const models = boxes.filter(b => b.checked).map(b => b.value);
+      if (reprocMode === "new" && !link.value.trim()) { toast("Paste the link to the other recording"); link.focus(); return; }
+      if (!models.length) { toast("Choose at least one engine"); return; }
+      ok.disabled = true;
+      try {
+        const r = await send(`/api/archivio/${encodeURIComponent(s.song)}/ritrascrivi`, "POST", { models, clean: clean.value, fix_tuning: tune.checked,
+                                 merge_repeated: merge.checked, trim_long: trim.checked,
+                                 url: reprocMode === "new" ? link.value.trim() : "",
+                                 source: (srcRadios.find(r => r.checked) || {}).value || "",
+                                 separate: (f.querySelector(`input[name="sep-${s.song}"]:checked`) || {}).value || "nessuna" }, "Failed");
+        const res = await r.json();
+        reproc = null;
+        queue[s.song] = { state: "attesa" };
+        toast(res.appended ? "Added to the current queue: progress is shown on the Transcribe button" : "Retranscription started: progress is shown on the Transcribe button");
+        render(); watchQueue();
+      } catch (err) { toast(err.message); ok.disabled = false; }
+    });
+    return f;
+  }
+
+  // segue le ritrascrizioni in coda: quando una finisce, l'elenco si aggiorna da solo
+  let watching = null;
+  async function pollQueue() {
+    let st;
+    try { st = await (await fetch("/api/coda", { cache: "no-store" })).json(); } catch (e) { return; }
+    const before = JSON.stringify(queue), prev = queue, done = [];
+    const next = {};
+    for (const it of st.items) next[it.song] = it;   // l'ultima richiesta per ogni brano
+    for (const [song, q] of Object.entries(next)) if (q.state === "fatto") {
+      if (prev[song]) done.push(song);   // finita adesso (non una vecchia, già mostrata)
+      delete next[song];
+    }
+    for (const [song, q] of Object.entries(next)) if (q.state === "saltato") delete next[song];
+    queue = next;
+    if (done.length) await refresh("load"); else if (JSON.stringify(queue) !== before) refresh("render");
+    if (!st.running) { clearInterval(watching); watching = null; }
+  }
+  function watchQueue() { if (!watching) watching = setInterval(pollQueue, 4000); }
+
+  // icone a linea sottile, tutte nello stesso stile
+  const svg = (paths, width = 1.8) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  const ICON = {
+    nota: '<path d="M4 5h16v11H10l-6 4z"/>',
+    scarica: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    ritrascrivi: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/>',
+    fonte: '<path d="M12 5v14M5 12h14"/>',
+    dati: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+    elimina: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  };
+  // pulsante a icona; con word la parola sta sotto, senza resta solo l'icona (il nome va nel title)
+  function iconButton(icon, title, action, word) {
+    const b = el("button", "ico"); b.title = title; b.setAttribute("aria-label", title);
+    b.innerHTML = svg(ICON[icon]);
+    if (word) b.append(el("span", null, word));
+    if (action) b.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); action(); });
+    return b;
+  }
+  // eliminare chiede conferma: il primo tocco "arma" il pulsante, il secondo (entro 4 s) esegue
+  function iconDelete(title, word, armedText, action) {
+    const b = iconButton("elimina", title, null, word); b.classList.add("danger");
+    const idle = b.innerHTML; let timer = null;
+    const reset = () => { b.classList.remove("armed"); b.innerHTML = idle; b.disabled = false; };
+    b.addEventListener("click", async e => {
+      e.preventDefault(); e.stopPropagation();
+      if (!b.classList.contains("armed")) {
+        b.classList.add("armed"); b.textContent = armedText; timer = setTimeout(reset, 4000); return;
+      }
+      clearTimeout(timer); b.disabled = true;
+      try { await action(); } catch (err) { toast(err.message); reset(); }
+    });
+    return b;
+  }
+
+  // la stessa conferma in due tocchi, per le voci di menu
+  function confirmButton(text, armedText, action) {
+    const b = el("button", "danger", text); let timer = null;
+    b.addEventListener("click", async e => {
+      e.stopPropagation(); e.preventDefault();
+      if (!b.classList.contains("armed")) {
+        b.classList.add("armed"); b.textContent = armedText;
+        timer = setTimeout(() => { b.classList.remove("armed"); b.textContent = text; }, 4000);
+        return;
+      }
+      clearTimeout(timer); b.disabled = true;
+      try { await action(); } catch (err) { toast(err.message); b.disabled = false; b.classList.remove("armed"); b.textContent = text; }
+    });
+    return b;
+  }
+
+  // ------------------------------------------------------------ piano roll
+  // l'Archivio è il cassetto del piano roll: la versione scelta si apre lì
+  const toPlayer = msg => { try { if (window.parent !== window) window.parent.postMessage(msg, location.origin); } catch (e) {} };
+  // il piano roll carica la versione e il cassetto resta aperto: lo chiude l'utente
+  function openVersion(s, v) {
+    current = { song: s.song, file: v.file };
+    if (window.parent !== window) toPlayer({ dk: "open", url: fileUrl(s.song, v.file) });
+    else location.href = "/player?src=" + encodeURIComponent(fileUrl(s.song, v.file));   // archivio aperto da solo
+    render();
+  }
+  window.addEventListener("message", e => {
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.data.dk === "transpose") {   // il piano roll avvisa quando cambia la trasposizione ricordata
+      const s = songs.find(x => x.song === e.data.song);
+      const v = s && s.versions.find(x => x.file === e.data.file);
+      if (v && v.transpose !== e.data.transpose) { v.transpose = e.data.transpose; refresh("render"); }
+    } else if (e.data.dk === "playing") {
+      current = e.data.song ? { song: e.data.song, file: e.data.file } : null;
+      if (!songs.length) return;
+      if (busy()) { refresh("render"); return; }
+      if (!current || openSong !== current.song) openSong = null;   // la scheda del brano in ascolto resta aperta
+      openAlbum = null;
+      if (!revealPlaying()) render();
+    }
+  });
+  $("close").addEventListener("click", () => toPlayer({ dk: "close" }));
+  // Esc chiude una cosa alla volta, dalla più interna: nota (da sola), menu ⋯, modulo, cassetto
+  window.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || $("dlgNote").open) return;
+    if (menuEl) closeMenu();
+    else if (editing || reproc) { editing = null; reproc = null; render(); }
+    else toPlayer({ dk: "close" });
+  });
+  if (window.parent === window) $("close").hidden = true;
+
+  function toast(msg) {
+    const t = $("toast"); t.textContent = msg; t.hidden = false;
+    clearTimeout(toast.timer); toast.timer = setTimeout(() => t.hidden = true, 3500);
+  }
+
+  // ------------------------------------------------------------ avvio
+  let wasSearching = false;
+  $("q").addEventListener("input", () => {
+    const searching = !!$("q").value.trim();
+    if (searching !== wasSearching) { openSong = null; openAlbum = null; wasSearching = searching; }
+    render();
+  });
+  $("f-multi").addEventListener("click", () => {
+    onlyMulti = !onlyMulti; openSong = null; openAlbum = null;
+    try { localStorage.setItem("dk-archive-multi", onlyMulti ? "1" : "0"); } catch (e) {}
+    render();
+  });
+  for (const b of ["album", "all", "fav"]) $("v-" + b).addEventListener("click", () => {
+    view = b; try { localStorage.setItem("dk-archive-view", b); } catch (e) {} render();
+  });
+  $("reload").addEventListener("click", () => load(true));
+  // il cassetto è nascosto finché non lo si apre: quando ricompare, l'elenco si aggiorna
+  // (così mostra anche le trascrizioni fatte nel frattempo)
+  let wasHidden = true;
+  new ResizeObserver(([e]) => {
+    const visible = e.contentRect.width > 40;
+    if (visible && wasHidden) { load(true); pollQueue().then(() => { if (Object.keys(queue).length) watchQueue(); }); startWork(); }
+    if (!visible) stopWork();
+    wasHidden = !visible;
+  }).observe(document.body);
+
+  // brani nuovi dalla coda (link, playlist, file): finché il cassetto è aperto controlla ogni 5 s
+  // quanti brani della coda sono conclusi; se il numero cresce, ricarica l'elenco da solo.
+  // Lo stesso giro recupera gli aggiornamenti rimasti in attesa (vedi refresh).
+  let workTimer = null, workSig = null;
+  async function pollWork() {
+    let q = null;
+    try { q = (await (await fetch("/api/stato", { cache: "no-store" })).json()).queue; } catch (e) { return; }
+    const sig = q ? `${q.started}|${q.done}` : "";
+    if (workSig !== null && sig !== workSig && q && q.done > 0) waiting = "load";
+    workSig = sig;
+    if (waiting) await refresh(waiting);
+  }
+  function startWork() { workSig = null; pollWork(); if (!workTimer) workTimer = setInterval(pollWork, 5000); }
+  function stopWork() { clearInterval(workTimer); workTimer = null; }
+  toPlayer({ dk: "ready" });   // il piano roll risponde dicendo quale versione sta suonando
+  window.dustyArchive = { reload: load };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# Base dependencies. The transcription engines (Aria-AMT, ByteDance, Transkun) and the vocal
+# separators (RoFormer, Demucs) are installed from the menu shown by start.sh / start.bat.
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9   # audio files uploaded from the Transcribe panel
+# [default]: YouTube components (yt-dlp-ejs…); 2026.08 failed with "The page needs to be reloaded".
+# YouTube changes often: start.sh / start.bat update yt-dlp once a week.
+yt-dlp[default]>=2026.10.21
+pretty_midi>=0.2.10
+numpy
+imageio-ffmpeg>=0.5
+# audio preparation: pitch measurement and delay compensation
+librosa>=0.10
+soundfile
+scipy
